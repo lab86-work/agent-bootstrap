@@ -8,6 +8,10 @@ Planned contents:
   Runs as the SSH user, without sudo.
 - `config.env.example` — OpenClaw variables (non-secret defaults). Secrets
   stay in `config/secrets.env.example` as `pass://` references.
+- `config/` — files deployed to the OpenClaw config directory on the server,
+  including model and provider settings rendered from environment variables.
+- `skills/` — skill folders deployed to the OpenClaw skills directory on the
+  server; set up on install, updated on update.
 - `systemd/` and `nginx/` — per-agent templates, only where OpenClaw differs
   from the shared templates in `remote/`.
 

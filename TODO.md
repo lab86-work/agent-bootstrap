@@ -57,6 +57,16 @@ found online disagree with each other; treat them as candidates, not truth.
       (interactive and non-interactive), `pass-cli run --env-file <file>`
       syntax, and the `pass://vault/item/field` reference format on the
       installed version.
+- [ ] Models and providers, per agent (hermes, openclaw, openhands):
+      verify how the model and provider are configured — config file keys
+      vs environment variables, accepted provider values, model identifier
+      format, and the API-key variable name per provider. Record the exact
+      `MODEL_PROVIDER` / `MODEL_NAME` values and any agent-side check
+      command (doctor/config-validate style) for phase 3.
+- [ ] Config and skills targets, per agent: verify the exact directory on
+      the server that `agents/<agent>/config/` is copied to, and the exact
+      skills directory that `agents/<agent>/skills/` is uploaded to,
+      including the layout each skill folder must have.
 - [ ] Docker on the server: choose the standard install method (Ubuntu
       `apt` package vs the official Docker apt repository), confirm the
       version, and confirm the deploy user reaches the daemon via the
@@ -74,7 +84,8 @@ found online disagree with each other; treat them as candidates, not truth.
       (`lib/`, `systemd/`, `nginx/`, `sudo/`) for shared server machinery,
       `config/` for global examples, `tests/`, and one folder per agent
       under `agents/hermes/`, `agents/openclaw/`, `agents/openhands/`
-      (each with its own `README.md` and `config.env.example`).
+      (each with its own `README.md`, `config.env.example`, and `config/`
+      and `skills/` folders for the files deployed to the server).
 - [x] `config/agents.env.example` created: non-secret global defaults —
       `REMOTE_USER` (empty = current `$USER`), `HERMES_HOST=hermes.lan`,
       `OPENCLAW_HOST=openclaw.lan`, `OPENHANDS_HOST=openhands.lan`,
@@ -122,6 +133,16 @@ and templates stay in `remote/`. Each script follows the same shape:
       `INSTALL_DIR`. No `sudo`, no writes outside the user's home/staging.
 - [ ] Update mode: run the agent's own update path (or re-run the official
       installer per phase 0). Never uninstall-and-reinstall as the update.
+- [ ] Configure models and providers: render the agent's `config/`
+      templates with `MODEL_PROVIDER` and `MODEL_NAME` from the
+      environment (plus the provider API key staged into the secrets
+      file). Fail loudly on a missing or unknown provider/model. Where
+      the agent has a config-check command, run it before restarting.
+- [ ] Deploy config and skills: copy `agents/<agent>/config/` to the
+      phase-0-verified config directory and `agents/<agent>/skills/` to
+      the verified skills directory on the server — on install and on
+      every update. Copy only: files and skills that exist only on the
+      server stay untouched (no delete/prune step).
 - [ ] After install/update: write the secrets file the service reads —
       `~/.config/<agent>/<agent>.env`, mode 600, built from the environment
       variables — and stage the rendered Nginx site for the sudo script.
@@ -197,6 +218,10 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 - [ ] Document the operator flow in the README:
       `pass-cli run --env-file config/secrets.env.example -- ./bin/deploy.sh hermes`
       (exact flags confirmed in phase 0).
+- [ ] Provider keys: one `pass://` reference per provider confirmed in
+      phase 0 (starting with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). The
+      selected provider's key goes into the agent secrets file;
+      `MODEL_PROVIDER` / `MODEL_NAME` themselves are not secrets.
 - [ ] The controller passes resolved values to the remote script over SSH
       as environment variables only; the remote script stages them into the
       mode-600 secrets file (phase 3). Values never appear in argv, logs,
@@ -244,8 +269,14 @@ prerequisite the sudo script installs, while the agents still run natively.
 - [ ] Reboot survival where systemd is PID 1: restart the container and,
       with no login as the test user, assert `systemctl --user is-active`
       passes again — linger plus the enabled user unit must do it alone.
+- [ ] Assert config deployment: `config/` (with the dummy
+      `MODEL_PROVIDER` / `MODEL_NAME` rendered in) and `skills/` arrive in
+      the verified server directories; a changed skill file propagates on
+      update, and a server-only extra file survives both install and update.
 - [ ] Tests use dummy secret values only and no real API keys; a test that
-      needs a real key is broken by definition.
+      needs a real key is broken by definition. If an agent refuses to
+      start with a dummy model honestly, assert its config-check output
+      instead and report the live-start check as not run.
 - [ ] One agent at a time first (`hermes`), then `all` green, before any
       real server is touched.
 
@@ -302,6 +333,9 @@ prerequisite the sudo script installs, while the agents still run natively.
       re-running everything changes nothing unsafe.
 - [ ] The agent answers on `http://<host>/` (port 80) and is still running
       after a server reboot, with no user logged in (linger doing its job).
+- [ ] Each agent's model and provider are configured from environment
+      variables; `config/` and `skills/` are deployed on install and
+      refreshed on update, server-only files untouched.
 - [ ] Docker tests for all three agents are green, including the no-sudo,
       idempotency, update, and reboot checks.
 - [ ] No secret value exists anywhere in the repo; `git status` shows only

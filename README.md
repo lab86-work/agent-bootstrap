@@ -29,6 +29,9 @@ Agents supported:
    - installs the agent as a **`systemd --user` service** (in
      `~/.config/systemd/user/`) and enables and starts it with
      `systemctl --user`;
+   - copies the agent's `config/` folder (including model and provider
+     settings rendered from environment variables) and `skills/` folder
+     to the server — set up on install, refreshed on every update;
    - writes its Nginx site definition as a ready-to-apply file and generates
      a separate **sudo script** on the server.
 5. You run that generated sudo script once with `sudo` on the server. It does
@@ -89,9 +92,9 @@ remote/lib/common.sh         Shared helpers (staging, systemd, nginx, logging)
 remote/systemd/              Shared systemd --user unit templates
 remote/nginx/                Shared Nginx site templates (port 80, no SSL yet)
 remote/sudo/                 Template of the generated root script (apt, Docker, linger, nginx)
-agents/hermes/               Hermes: install.sh, config.env.example, templates
-agents/openclaw/             OpenClaw: install.sh, config.env.example, templates
-agents/openhands/            OpenHands: install.sh, config.env.example, templates
+agents/hermes/               Hermes: install.sh, config/ (incl. model/provider), skills/
+agents/openclaw/             OpenClaw: install.sh, config/ (incl. model/provider), skills/
+agents/openhands/            OpenHands: install.sh, config/ (incl. model/provider), skills/
 config/agents.env.example    Global non-secret defaults (user, hosts)
 config/secrets.env.example   Secret references only (pass:// URIs, no values)
 tests/run-docker-tests.sh    Docker test runner (see Testing)
@@ -159,6 +162,8 @@ uncommitted env file. No variable is hardcoded in a script.
 | `SERVER_NAME` | the agent host name | Nginx `server_name` |
 | `INSTALL_DIR` | per agent (see TODO) | Where the agent is installed |
 | `SERVICE_NAME` | per agent | systemd unit name |
+| `MODEL_PROVIDER` | none (required) | LLM provider for the agent, e.g. `anthropic` or `openai`; exact values per agent verified in TODO phase 0 |
+| `MODEL_NAME` | none (required) | Model identifier for that provider; exact format per agent verified in TODO phase 0 |
 | `HERMES_API_KEY`, `OPENCLAW_API_KEY`, `OPENHANDS_API_KEY` | none | Agent API keys, from Proton Pass |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | none | Model provider keys, if the agent needs them |
 
@@ -198,6 +203,24 @@ always stays native. Docker is also used locally to test the scripts
   `127.0.0.1:<AGENT_PORT>`. The sudo script runs `nginx -t` before reloading
   Nginx.
 - No SSL in this iteration. Certificates arrive in the next iteration.
+
+## Models and providers
+
+Each agent is configured with a model provider and a model, from the
+environment:
+
+- `MODEL_PROVIDER` and `MODEL_NAME` select the provider and model. The
+  exact accepted values and formats differ per agent and are verified in
+  TODO phase 0.
+- The provider API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or another
+  provider confirmed in phase 0) comes from Proton Pass through the
+  secrets file — never from the config files in `agents/<agent>/config/`.
+- On install and on update, the deploy script renders the agent's
+  `config/` templates with these values, copies `config/` and `skills/`
+  to the server (server-only files are left untouched), validates the
+  result where the agent offers a check command, and only then restarts
+  the `systemd --user` service. An unknown provider or model fails loudly
+  before any restart.
 
 ## Secrets: Proton Pass
 

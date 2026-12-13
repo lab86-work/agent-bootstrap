@@ -10,6 +10,10 @@ Planned contents:
   Runs as the SSH user, without sudo.
 - `config.env.example` — OpenHands variables (non-secret defaults). Secrets
   stay in `config/secrets.env.example` as `pass://` references.
+- `config/` — files deployed to the OpenHands config directory on the server,
+  including model and provider settings rendered from environment variables.
+- `skills/` — skill folders deployed to the OpenHands skills directory on the
+  server; set up on install, updated on update.
 - `systemd/` and `nginx/` — per-agent templates, only where OpenHands differs
   from the shared templates in `remote/`.
 
