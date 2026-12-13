@@ -31,16 +31,20 @@ ensure_uv() {
 
 agent_install() {
   ensure_uv
-  log "installing OpenHands via uv tool (python 3.12)"
-  uv tool install openhands --python 3.12
+  # --with authlib: the current openhands package imports authlib but does
+  # not declare it; without it `openhands web` dies with ModuleNotFoundError
+  # (observed in Docker tests, journal: openhands/sdk/llm/auth/openai.py).
+  log "installing OpenHands via uv tool (python 3.12, --with authlib)"
+  uv tool install openhands --with authlib --python 3.12
   agent_binary_ready || die "openhands binary not found at $BINARY_PATH after install"
 }
 
 agent_update() {
   ensure_uv
   agent_binary_ready || die "openhands binary missing at $BINARY_PATH; run install first"
-  log "updating OpenHands (uv tool upgrade)"
-  uv tool upgrade openhands || uv tool install --force openhands --python 3.12
+  log "updating OpenHands (uv tool reinstall latest, --with authlib)"
+  uv tool upgrade openhands || true
+  uv tool install --force openhands --with authlib --python 3.12
 }
 
 agent_configure_model() {
