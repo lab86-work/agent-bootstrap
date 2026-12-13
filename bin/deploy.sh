@@ -95,6 +95,7 @@ load_secrets() {
     [ -f "$f" ] || continue
     var="$(basename "$f")"
     [ "$var" = "README.md" ] && continue
+    case "$var" in *.example) continue ;; esac
     case "$var" in
       *[!A-Z0-9_]*|'') log "skipping secrets file with non-env-var name: $f"; continue ;;
     esac

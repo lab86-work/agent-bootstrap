@@ -345,6 +345,21 @@ prerequisite the sudo script installs, while the agents still run natively.
 
 ## Phase 8 — First real-server run
 
+SECRETS GATE (hard rule from the operator, 2026-12-13): the running
+agents on the three servers may be moved to this setup ONLY after all
+secrets are configured correctly. Per agent, before any deploy:
+1. Copy `PENNYROUTER_API_KEY.example` to `PENNYROUTER_API_KEY` and
+   `FORGEJO_TOKEN.example` to `FORGEJO_TOKEN` in that agent's `secrets/`
+   folder and fill the real values (other provider placeholders only if
+   that provider is ever used; PennyRouter is the single provider).
+2. Run `bin/encrypt-secrets.sh <agent>` (SOPS, current SSH public key).
+3. Verify without printing values: `bin/deploy.sh <agent> --dry-run`
+   (connects nowhere) must log `secret loaded: PENNYROUTER_API_KEY`
+   and `secret loaded: FORGEJO_TOKEN`.
+4. Commit the encrypted files with the printed `git add -f` commands.
+Only then deploy: hermes first (deploy, operator sudo script, redeploy,
+reboot verify), then openclaw, then openhands (Canvas decision above).
+
 Server survey 2026-12-13 (read-only SSH as current user `lsk`):
 all three servers exist with agents already installed and running.
 - hermes.lan: Hermes v1.0.2, `hermes-gateway` user service active,
