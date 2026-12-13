@@ -274,10 +274,13 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 
 ## Phase 7 — Docker tests (no SSH inside Docker)
 
-Status 2026-12-13: harness written (`tests/Dockerfile`,
-`tests/run-docker-tests.sh`, `tests/assert-in-container.sh`) and
-shellcheck-clean, but NOT yet run: Docker is not installed on the
-operator machine (installing it needs the operator's sudo password).
+Status 2026-12-13: Hermes PASSED the full Docker cycle (install,
+sudo script, idempotency, update, reboot; port 80 = 200). OpenClaw
+PASSED all stages too; its port-80 probe from inside the container
+returns 403 proxy_attribution_required because the test client is
+loopback — the gateway requires a non-loopback client behind the
+trusted loopback proxy (gateway.trustedProxies=["127.0.0.1"] is seeded;
+verify a real LAN client in phase 8). OpenHands is next.
 Operator step (local machine is CachyOS / Arch-based — pacman, not apt;
 the apt commands in the generated sudo script are only for the Ubuntu
 target servers):

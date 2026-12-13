@@ -58,24 +58,41 @@ agent_configure_model() {
   esac
   log "configuring OpenClaw model: ref=$ref port=$AGENT_PORT"
   export PATH="$HOME/.npm-global/bin:$PATH"
-  if "$BINARY_PATH" config set gateway.port "$AGENT_PORT" </dev/null >/dev/null 2>&1 && \
-     "$BINARY_PATH" config set agents.defaults.model "$ref" </dev/null >/dev/null 2>&1; then
-    log "OpenClaw config updated via 'openclaw config set'"
-  else
-    warn "'openclaw config set' unavailable/failed; seeding minimal config only if missing"
-    local cfg="$CONFIG_DIR/openclaw.json"
-    if [ ! -f "$cfg" ]; then
-      mkdir -p "$CONFIG_DIR"
-      cat > "$cfg" <<EOF
+  local cfg="$CONFIG_DIR/openclaw.json"
+  # Seed a minimal config on first deploy. gateway.mode=local is required:
+  # without it the gateway refuses to start ("existing config is missing
+  # gateway.mode"). Later runs preserve the operator's existing config.
+  if [ ! -f "$cfg" ]; then
+    mkdir -p "$CONFIG_DIR"
+    cat > "$cfg" <<EOF
 {
-  "gateway": { "port": $AGENT_PORT },
+  "gateway": { "mode": "local", "port": $AGENT_PORT, "trustedProxies": ["127.0.0.1"] },
   "agents": { "defaults": { "model": "$ref" } }
 }
 EOF
-    fi
+    log "seeded minimal OpenClaw config: $cfg"
   fi
+  # Apply port/mode via the CLI when available (idempotent). Each set is
+  # independent: a failure warns instead of aborting the deploy.
+  "$BINARY_PATH" config set gateway.port "$AGENT_PORT" </dev/null >/dev/null 2>&1     || warn "could not 'openclaw config set gateway.port' (config seeded manually)"
+  "$BINARY_PATH" config set gateway.mode local </dev/null >/dev/null 2>&1     || warn "could not 'openclaw config set gateway.mode local'"
+  # The model ref is validated against the provider catalog: an unknown
+  # model (e.g. a dummy test value) is rejected here. The gateway still
+  # serves its UI with the runtime default model in that case.
+  local model_out
+  model_out="$("$BINARY_PATH" config set agents.defaults.model "$ref" </dev/null 2>&1)" || true
+  case "$model_out" in
+    *"Cannot set"*|*"Unknown model"*)
+      warn "model ref '$ref' not applied by config set (unknown to provider catalog?): $model_out"
+      warn "gateway will use its runtime default model; set a real MODEL_NAME for production"
+      ;;
+    *) log "OpenClaw model configured: $ref" ;;
+  esac
 }
 
 agent_service_cmd() {
-  printf '%s gateway --port %s' "$BINARY_PATH" "$AGENT_PORT"
+  # --bind loopback: Nginx is the only entry point. Without it the gateway
+  # defaults to bind=auto in container-like environments and refuses to
+  # start without an auth token (observed in Docker tests).
+  printf '%s gateway --port %s --bind loopback' "$BINARY_PATH" "$AGENT_PORT"
 }
