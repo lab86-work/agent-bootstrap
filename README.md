@@ -26,13 +26,16 @@ Agents supported:
 4. The remote script (running as your normal SSH user, **without sudo**):
    - installs the agent natively with its standard installer, or updates it
      if the agent is already installed;
-   - writes its systemd unit and its Nginx site definition as ready-to-apply
-     files, and generates a separate **sudo script** on the server.
+   - installs the agent as a **`systemd --user` service** (in
+     `~/.config/systemd/user/`) and enables and starts it with
+     `systemctl --user`;
+   - writes its Nginx site definition as a ready-to-apply file and generates
+     a separate **sudo script** on the server.
 5. You run that generated sudo script once with `sudo` on the server. It does
-   the privileged steps only: `apt update` and `apt upgrade`, installs Nginx,
-   installs the systemd unit and the root-only secrets file, enables the
-   service (so it starts after a reboot), installs the Nginx site on port 80,
-   and reloads both services.
+   the privileged steps only: `apt update` and `apt upgrade`, installs Nginx
+   and prerequisites, enables **linger** for your user (`loginctl
+   enable-linger`, see below), installs the Nginx site on port 80, and
+   reloads Nginx.
 6. Secrets (API keys, tokens, SSH keys) are never stored in this repo. They
    are resolved from Proton Pass with the `pass-cli` CLI on your machine and
    passed to the remote script as environment variables (see Secrets).
@@ -41,10 +44,10 @@ Agents supported:
 
 The SSH user has no sudo rights, and the deploy scripts never call `sudo`.
 
-- Everything the agent needs in user space (the agent itself, its config)
-  is installed by the remote script as the SSH user.
-- Steps that need root — `apt`, system systemd units in
-  `/etc/systemd/system/`, the secrets file in `/etc/<agent>/`, and the Nginx
+- Everything the agent needs in user space (the agent itself, its config,
+  its `systemd --user` unit, and its secrets file) is installed by the remote
+  script as the SSH user. No root needed for any of it.
+- Steps that need root — `apt`, enabling linger for the user, and the Nginx
   site in `/etc/nginx/` — are collected into one generated Bash script,
   for example `~/agent-bootstrap-<agent>-sudo.sh` on the server
   (name configurable with `SUDO_SCRIPT_NAME`).
@@ -52,6 +55,18 @@ The SSH user has no sudo rights, and the deploy scripts never call `sudo`.
   pretending the privileged steps are done.
 - Re-running the deploy script regenerates the sudo script. Re-running the
   sudo script as root must be safe (idempotent) too.
+
+### systemd --user and linger
+
+All `systemctl` commands run with `--user`, against the SSH user's own
+service manager. The unit lives in `~/.config/systemd/user/<agent>.service`.
+
+A user service manager normally starts only after that user logs in. To make
+the agent start at boot and survive reboots with nobody logged in, linger must
+be enabled for the user. That is a privileged step, so the generated sudo
+script runs `sudo loginctl enable-linger <REMOTE_USER>` (as root:
+`loginctl enable-linger <user>`). Without linger the agent would not come
+back after a reboot — the Docker tests check for exactly this.
 
 There is **no SSL yet**. Nginx listens on plain port 80. Pushing SSL into the
 Nginx config is the next iteration after the first working version.
@@ -147,17 +162,21 @@ scripts must also work when several agents share one server.
 Agents are installed **natively** on the server. No Docker on the target
 server. Docker is used only to test the scripts locally (see Testing).
 
-## systemd and Nginx
+## systemd --user and Nginx
 
-- The deploy script writes the unit content; the generated sudo script
-  installs it as `/etc/systemd/system/<agent>.service`, runs
-  `systemctl daemon-reload`, and enables and starts it. The service must
-  come back after a reboot with no user logged in.
-- Secrets reach the service through a root-only environment file
-  (`/etc/<agent>/<agent>.env`, mode `600`) named by an environment variable,
-  loaded with `EnvironmentFile=`. The sudo script creates it from values the
-  deploy script staged in a user-writable file. Secrets are never written
-  into the unit file and never into the sudo script itself.
+- The deploy script installs the unit itself as
+  `~/.config/systemd/user/<agent>.service`, then runs
+  `systemctl --user daemon-reload`, `systemctl --user enable --now <agent>`,
+  and checks `systemctl --user is-active <agent>`. Every `systemctl` call
+  uses `--user`; there are no system services.
+- Linger (enabled by the sudo script) makes the user service manager start
+  at boot, so the enabled service comes back after a reboot with no user
+  logged in. Logs are read with `journalctl --user -u <agent>`.
+- Secrets reach the service through a user-owned environment file
+  (`~/.config/<agent>/<agent>.env`, mode `600`) named by an environment
+  variable, loaded with `EnvironmentFile=`. The deploy script creates it
+  from the environment. Secrets are never written into the unit file and
+  never into the sudo script itself.
 - Nginx gets one site per agent host name on port 80, proxying to
   `127.0.0.1:<AGENT_PORT>`. The sudo script runs `nginx -t` before reloading
   Nginx.
@@ -180,7 +199,7 @@ Secrets live in Proton Pass, not in this repo and not in the scripts.
    `pass-cli` itself reads — those values also stay out of the repo.
 3. The controller receives the resolved values as environment variables and
    passes them to the remote script over the SSH session only. They are then
-   written to the root-only systemd environment file on the server.
+   written to the mode-600 systemd --user environment file on the server.
 4. SSH keys follow the same rule: reference them by variable (`SSH_KEY`),
    never commit key material. `.env` files stay git-ignored.
 
@@ -197,24 +216,29 @@ script runs directly as the container's entry command.
 
 Each test run must prove:
 
-1. Fresh install: the agent binary/command exists and its service is enabled.
-2. No-sudo path: the deploy script succeeds as a user without sudo, writes
-   the systemd unit, the Nginx site, and the generated sudo script, and says
-   plainly that the sudo script still has to be run.
+1. Fresh install: the agent binary/command exists and its `systemd --user`
+   service is enabled (`systemctl --user is-enabled`).
+2. No-sudo path: the deploy script succeeds as a user without sudo, installs
+   the user unit and the secrets file, writes the Nginx site and the
+   generated sudo script, and says plainly that the sudo script still has
+   to be run.
 3. Sudo script: running the generated script as root does the `apt` upgrade,
-   installs the unit and the Nginx site, passes `nginx -t`, and enables and
-   starts the service. Running it twice is safe.
+   enables linger for the test user, installs the Nginx site, and passes
+   `nginx -t`. Running it twice is safe.
 4. Idempotency: running the deploy script a second time updates instead of
    breaking.
 5. Update path: `--update` on an installed agent succeeds.
 6. Nginx: port 80 answers for the agent host name
    (for example with `curl -H "Host: hermes.lan" http://127.0.0.1/`).
-7. Reboot survival: the service is enabled (`systemctl is-enabled`) and, where
-   the test container runs systemd as PID 1, active again after a restart.
+7. Reboot survival: linger is enabled for the user and the service is
+   enabled, and, where the test container runs systemd as PID 1, the
+   `--user` service is active again after a container restart with no
+   login.
 
 Known constraint: a stock Docker container has no systemd as PID 1. The test
 image must either run systemd properly (privileged, systemd as PID 1) or the
-test must assert the unit file plus `is-enabled` state and say so plainly.
+test must assert the unit file plus `systemctl --user is-enabled` state and
+say so plainly.
 See [TODO.md](TODO.md), phase 5.
 
 Tests use dummy secret values only. Real secrets are never needed to prove
@@ -227,6 +251,8 @@ the install, update, systemd, and Nginx steps.
   generated sudo script, on every install and every update.
 - The deploy user has no sudo. Deploy scripts never call `sudo`; privileged
   steps go into the generated sudo script for the operator to run.
+- `systemctl` always runs as `systemctl --user` on the server. System
+  services are not used. Linger keeps user services alive across reboots.
 - Idempotent: a second run must be safe. Install if missing, update if present.
 - Every variable comes from the environment, with the documented default.
 - No secret values in the repo, in scripts, or in command-line arguments.

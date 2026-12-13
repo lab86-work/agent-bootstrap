@@ -36,8 +36,9 @@ found online disagree with each other; treat them as candidates, not truth.
       global root install).
 - [ ] OpenClaw: onboarding in non-interactive mode; confirm the gateway
       port (reported as 18789 — verify); confirm what
-      `openclaw onboard --install-daemon` creates (a systemd *user* unit)
-      and decide how that maps to our system unit (see phase 3).
+      `openclaw onboard --install-daemon` creates (a systemd *user* unit).
+      Our design uses `systemctl --user` everywhere (see phase 3); record
+      whether we keep the installer-created unit or render our own.
 - [ ] OpenClaw: update command; config directory; API-key variables.
 - [ ] OpenHands (native, no Docker on the server): choose the one standard
       installer (official install script vs `uv tool install openhands
@@ -109,12 +110,11 @@ the same shape:
       `INSTALL_DIR`. No `sudo`, no writes outside the user's home/staging.
 - [ ] Update mode: run the agent's own update path (or re-run the official
       installer per phase 0). Never uninstall-and-reinstall as the update.
-- [ ] After install/update: stage the rendered files the sudo script needs
-      in the user's staging directory — systemd unit, Nginx site, and a
-      `chmod 600` staged secrets file built from the environment variables.
-      Secrets exist only in that staged file and, after the sudo script
-      runs, in `/etc/<agent>/<agent>.env` (mode 600). Never in the unit,
-      never in the sudo script.
+- [ ] After install/update: write the secrets file the service reads —
+      `~/.config/<agent>/<agent>.env`, mode 600, built from the environment
+      variables — and stage the rendered Nginx site for the sudo script.
+      Secrets exist only in that file. Never in the unit, never in the
+      sudo script.
 - [ ] Generate the per-agent sudo script (phase 4) from
       `remote/sudo/` templates plus the rendered values, make it executable,
       and print the operator command:
@@ -122,17 +122,20 @@ the same shape:
 - [ ] Exit status stays honest: if the sudo script has not run yet, the
       summary says "privileged setup still pending", not "done".
 
-Systemd unit (rendered by the deploy script, installed by the sudo script):
+Systemd user unit (rendered and installed by the deploy script itself):
 
-- [ ] System unit at `/etc/systemd/system/<agent>.service` with
+- [ ] Every `systemctl` call on the server uses `--user`. No system units,
+      no `/etc/systemd/system/`, no running the agent as root.
+- [ ] User unit at `~/.config/systemd/user/<agent>.service` with
       `ExecStart` pointing at the user-installed binary,
-      `EnvironmentFile=/etc/<agent>/<agent>.env`, `Restart=on-failure`,
-      `WantedBy=multi-user.target` — so it starts after reboot with nobody
-      logged in. (A `systemd --user` unit needs linger and a live user
-      session model; use it only if phase 0 proves the agent needs it, and
-      then the sudo script must also enable linger.)
-- [ ] The unit runs as a dedicated service user or as the deploy user —
-      decide in phase 0 per agent and record it; never as root.
+      `EnvironmentFile=%h/.config/<agent>/<agent>.env`,
+      `Restart=on-failure`, `WantedBy=default.target`.
+- [ ] The deploy script runs `systemctl --user daemon-reload`,
+      `systemctl --user enable --now <agent>`, and verifies
+      `systemctl --user is-active <agent>`; on failure it prints
+      `journalctl --user -u <agent>` output guidance and exits non-zero.
+- [ ] The unit runs as the deploy (SSH) user. That is the design: the
+      operator owns the agent, its config, and its secrets file.
 
 ## Phase 4 — Generated sudo script (run by the operator)
 
@@ -143,17 +146,17 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 - [ ] `apt update && apt upgrade` — on install and on update runs alike.
 - [ ] Install prerequisites from phase 0 (for example Node.js, Python 3.12,
       `uv`, `curl`) and Nginx itself, if missing.
-- [ ] Create `/etc/<agent>/` (mode 700, root-owned); install the staged
-      secrets file as `/etc/<agent>/<agent>.env` (mode 600) from the staged
-      copy; remove or leave the staged copy per the phase 3 choice — record
-      which, and warn the operator either way.
-- [ ] Install the systemd unit, `systemctl daemon-reload`,
-      `systemctl enable --now <agent>`, then check
-      `systemctl is-active <agent>` and print `journalctl -u <agent>` hints
-      on failure.
+- [ ] Enable linger for the deploy user:
+      `loginctl enable-linger <REMOTE_USER>`; verify with
+      `loginctl show-user <REMOTE_USER> --property=Linger` → `Linger=yes`.
+      This is what makes the `systemd --user` service (and the user's
+      service manager) start at boot with nobody logged in, so the agent
+      survives reboots. It is the one privileged step systemd needs.
 - [ ] Install the Nginx site (phase 5), run `nginx -t`, reload Nginx.
-- [ ] Print a closing summary: service state, `http://<host>/` URL, and the
-      log command. No secrets printed.
+- [ ] Print a closing summary: linger state, `http://<host>/` URL, and the
+      log command `journalctl --user -u <agent>`. No secrets printed.
+      Note: the sudo script never touches the user unit or the secrets
+      file — both already live in the deploy user's home (phase 3).
 
 ## Phase 5 — Nginx reverse proxy on port 80 (no SSL yet)
 
@@ -197,19 +200,24 @@ exists only here, never on the target server.
       scripts in, create a no-sudo test user, and run the remote deploy
       script **as that user** (no SSH; `docker exec -u <user>` or entrypoint).
 - [ ] Assert phase 3 output as the no-sudo user: agent installed or updated,
-      unit and Nginx site staged, sudo script generated and executable,
-      summary names the pending `sudo` command.
+      `~/.config/systemd/user/<agent>.service` and
+      `~/.config/<agent>/<agent>.env` (mode 600) written, Nginx site staged,
+      sudo script generated and executable, summary names the pending
+      `sudo` command.
 - [ ] Run the generated sudo script as root inside the container; assert:
-      `apt` upgrade ran, `/etc/<agent>/<agent>.env` is mode 600,
-      `systemctl is-enabled` and `is-active` pass, `nginx -t` passes.
+      `apt` upgrade ran, linger is enabled for the test user
+      (`loginctl show-user <user> --property=Linger` → `Linger=yes`),
+      `systemctl --user is-enabled` and `is-active` pass for the test user,
+      `nginx -t` passes.
 - [ ] Assert reachability: `curl -H "Host: <host>" http://127.0.0.1/` returns
       the agent's expected response on port 80.
 - [ ] Idempotency: run deploy + sudo script a second time; same assertions
       still pass and nothing duplicates (no duplicate units, sites, or env
       entries).
 - [ ] Update path: run with `--update` on the installed agent; assertions pass.
-- [ ] Reboot survival where systemd is PID 1: restart the container and
-      assert the service is active again without any manual start.
+- [ ] Reboot survival where systemd is PID 1: restart the container and,
+      with no login as the test user, assert `systemctl --user is-active`
+      passes again — linger plus the enabled user unit must do it alone.
 - [ ] Tests use dummy secret values only and no real API keys; a test that
       needs a real key is broken by definition.
 - [ ] One agent at a time first (`hermes`), then `all` green, before any
@@ -220,7 +228,9 @@ exists only here, never on the target server.
 - [ ] Pick one agent and one staging server (start with `hermes.lan`).
 - [ ] Run the controller with real Proton Pass secrets; run the generated
       sudo script as the operator.
-- [ ] Verify on the server: `systemctl status`, `journalctl -u <agent>`,
+- [ ] Verify on the server: `systemctl --user status <agent>`,
+      `journalctl --user -u <agent>`, linger still on
+      (`loginctl show-user "$USER" --property=Linger`),
       `curl -H "Host: <host>" http://127.0.0.1/`, and from another machine
       `curl http://<host>/` using the LAN name.
 - [ ] Reboot the real server; verify the agent is back without login and
@@ -245,8 +255,10 @@ exists only here, never on the target server.
 - [ ] OpenHands native service shape, and whether it needs Docker at run
       time internally (see phase 0). If it does, that conflicts with
       "no Docker on the server" and needs an explicit operator decision.
-- [ ] Does any agent require a systemd *user* service (linger) instead of a
-      system service? Decide per agent from phase 0 evidence.
+- [x] systemd model decided: `systemctl --user` on the server, with linger
+      enabled by the sudo script so user services survive reboots. No
+      system services. Per-agent detail (own rendered unit vs the unit an
+      installer creates) is settled in phase 0.
 - [ ] One agent per server is the default (`hermes.lan`, `openclaw.lan`,
       `openhands.lan`). Confirm nothing in the scripts assumes exclusivity,
       so several agents on one host keep working.
@@ -258,9 +270,10 @@ exists only here, never on the target server.
 - [ ] `./bin/deploy.sh <agent>` installs or updates the agent on a fresh or
       existing Ubuntu Server over SSH, run as a user without sudo.
 - [ ] The generated sudo script, run once by the operator, completes apt,
-      systemd, and Nginx setup; re-running everything changes nothing unsafe.
+      linger, and Nginx setup; the agent itself runs under
+      `systemctl --user`; re-running everything changes nothing unsafe.
 - [ ] The agent answers on `http://<host>/` (port 80) and is still running
-      after a server reboot.
+      after a server reboot, with no user logged in (linger doing its job).
 - [ ] Docker tests for all three agents are green, including the no-sudo,
       idempotency, update, and reboot checks.
 - [ ] No secret value exists anywhere in the repo; `git status` shows only
