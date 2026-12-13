@@ -283,7 +283,10 @@ Operator step:
   && sudo systemctl enable --now docker && sudo usermod -aG docker $USER
   # re-login, then:  tests/run-docker-tests.sh hermes
 Host-side stub proofs already run: shellcheck clean; Hermes bootstrap
-rendering smoke test (fake curl/systemctl) 13/13; SOPS loader dry-run.
+rendering smoke test (fake curl/systemctl) 13/13; SOPS loader dry-run;
+full controller integration with fake ssh/scp/curl/uv/systemctl for all
+three agents (install + update) 20/20 checks. These stub proofs do not
+replace the Docker run with real installers.
 
 Tests run the remote script directly in a fresh Ubuntu container. This is
 the second use of Docker (local testing); on the target server Docker is a
