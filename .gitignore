@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project structure: remote/lib/ is ours, not a Python build artifact.
+!remote/lib/
+!remote/lib/**
