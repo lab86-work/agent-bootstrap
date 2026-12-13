@@ -13,9 +13,10 @@ Each file is a SOPS-encrypted dotenv file holding exactly
 `NAME=value` for its own name. Encrypted files are committed and pushed;
 plaintext values and private keys never are.
 
-- Encryption recipient: an age key derived from the operator's current
-  SSH key (`ssh-to-age` on `~/.ssh/id_ed25519.pub` by default). The
-  matching private age key stays only on the operator machine.
+- Encryption recipient: the operator's current SSH public key itself
+  (`~/.ssh/id_ed25519.pub` by default) — SOPS accepts it directly as an
+  age recipient. Decryption uses the private key only on the operator
+  machine via `SOPS_AGE_SSH_PRIVATE_KEY_FILE`.
 - At deploy time the controller decrypts each file locally
   (`sops decrypt`) and passes the values over SSH as environment
   variables. The server never receives the private key. Decryption

@@ -225,3 +225,15 @@ __marimo__/
 # Project structure: remote/lib/ is ours, not a Python build artifact.
 !remote/lib/
 !remote/lib/**
+
+# agent-bootstrap: plaintext env files, decrypted secrets, and key material
+# never enter git. SOPS-encrypted agents/*/secrets/* files DO enter git.
+.env
+*.env.local
+.env.*
+!*.env.example
+agents/*/secrets/*.env
+**/age-key.txt
+**/id_ed25519
+**/id_rsa
+config/agents.env

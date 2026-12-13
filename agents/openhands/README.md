@@ -22,4 +22,4 @@ Planned contents:
 Default host: `openhands.lan`. Installer, service port, and update command
 must be verified in TODO phase 0 before `install.sh` is written.
 
-Status: folder and config example only. No install script yet.
+Status: `install.sh` implemented (bash -n + shellcheck clean); Docker verification pending (TODO phase 7).

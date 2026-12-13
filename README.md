@@ -8,13 +8,13 @@ Agents supported:
 
 | Agent | Standard installer (to verify and pin at implementation time) | Default host |
 | --- | --- | --- |
-| Hermes | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash` | `hermes.lan` |
-| OpenClaw | `curl -fsSL https://openclaw.ai/install.sh \| bash`, or `npm install -g openclaw` | `openclaw.lan` |
-| OpenHands | `curl -fsSL https://install.openhands.dev/install.sh \| sh`, or `uv tool install openhands --python 3.12` | `openhands.lan` |
+| Hermes | `curl -fsSL https://hermes-agent.nousresearch.com/install.sh \| bash -s -- --non-interactive --skip-browser --skip-computer-use --no-gateway-service`; update `hermes update`; web port 9119 | `hermes.lan` |
+| OpenClaw | `curl -fsSL https://openclaw.ai/install.sh \| bash -s -- --no-onboard --no-prompt` (npm, Node 24.16+ via sudo-script prerequisite); update `openclaw update`; gateway port 18789 | `openclaw.lan` |
+| OpenHands | `uv tool install openhands --python 3.12`; update `uv tool upgrade openhands`; native `openhands web` on port 12000 (the standalone binary's `web` is broken; `serve` runs Docker and is not used) | `openhands.lan` |
 
-> Installer URLs, flags, ports, and versions must be re-verified before any
-> script is written. See [TODO.md](TODO.md), phase 0. Nothing in this README
-> pins a version yet.
+> Verified against the official installer scripts and docs on 2026-12-13;
+> see [TODO.md](TODO.md) phase 0. Installed-binary subcommands are
+> re-confirmed in the Docker tests (phase 7).
 
 ## How it works
 
@@ -240,10 +240,11 @@ server-side secret store.
    `agents/openclaw/secrets/OPENAI_API_KEY`. Each file is a SOPS-encrypted
    dotenv file holding `NAME=value` for its own name. Encrypted files are
    committed and pushed; plaintext values are never committed.
-2. The recipient is derived from your current SSH public key, by default
-   `~/.ssh/id_ed25519.pub`, converted with `ssh-to-age`. The matching
-   private age key stays only on your machine (mode 600, outside the repo).
-   Your SSH private key itself is never copied anywhere.
+2. The recipient is your current SSH public key itself, by default
+   `~/.ssh/id_ed25519.pub`: SOPS accepts an `ssh-ed25519` key directly as
+   an age recipient (proven round-trip). Decryption uses the matching
+   private key through `SOPS_AGE_SSH_PRIVATE_KEY_FILE`, which stays only
+   on your machine. Your SSH private key itself is never copied anywhere.
 3. At deploy time the controller decrypts each file locally with
    `sops decrypt` — decryption happens only on your machine, never on the
    server — and passes the values to the remote script over the SSH session
@@ -251,8 +252,8 @@ server-side secret store.
    `systemd --user` environment file on the server.
 4. SSH keys for connecting follow the same rule: reference them by variable
    (`SSH_KEY`), never commit key material. Plaintext `.env` files stay
-   git-ignored. Rotating the SSH key means deriving a new recipient and
-   re-encrypting every `secrets/` file (TODO phase 6).
+   git-ignored. Rotating the SSH key means re-encrypting every `secrets/` file
+   to the new public key (TODO phase 6).
 
 ## Testing with Docker
 
@@ -314,8 +315,11 @@ the install, update, systemd, and Nginx steps.
 
 ## Status
 
-Folder structure exists (with per-agent `config.env.example` files), but no
-install scripts yet — documentation and skeleton only. Next step is TODO
-phase 0 verification, then the remote scripts with Docker tests before any
-real server is touched.
+Phases 0-6 are implemented: `bin/deploy.sh` (SSH controller + SOPS loader),
+`remote/bootstrap.sh` with shared helpers and templates, and per-agent
+`install.sh` (install/update, model/provider config, config+skills deploy)
+for Hermes, OpenClaw, and OpenHands. Shellcheck is clean and stub smoke
+tests pass. Phase 7 Docker tests are written but not yet run — Docker is
+not installed on this machine (see TODO phase 7 for the operator install
+step). No real server has been touched yet.
 
