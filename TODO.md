@@ -53,10 +53,12 @@ found online disagree with each other; treat them as candidates, not truth.
       sandbox/runtime, and which Docker version it needs. This is expected
       and allowed — Docker on the server is a prerequisite, while the
       OpenHands process itself stays native under `systemd --user`.
-- [ ] Proton Pass CLI (`pass-cli`): confirm install method, login
-      (interactive and non-interactive), `pass-cli run --env-file <file>`
-      syntax, and the `pass://vault/item/field` reference format on the
-      installed version.
+- [ ] Secrets with SOPS and the current SSH key: confirm `sops` and
+      `ssh-to-age` install methods; derive an age recipient from the
+      current SSH public key (`~/.ssh/id_ed25519.pub` by default) and the
+      matching private age key; prove an encrypt/decrypt round-trip of a
+      dummy value with `sops encrypt` / `sops decrypt` (dotenv input).
+      Decision already made: Proton Pass is discarded (paid); no vault.
 - [ ] Models and providers, per agent (hermes, openclaw, openhands):
       verify how the model and provider are configured — config file keys
       vs environment variables, accepted provider values, model identifier
@@ -93,16 +95,18 @@ found online disagree with each other; treat them as candidates, not truth.
       (each with its own `README.md`, `config.env.example`, `config/` and
       `skills/` folders for files deployed to the server, and a
       `front_end/` folder for a separate frontend app where the agent has
-      one — placeholder until phase 0 verifies it).
+      one — placeholder until phase 0 verifies it — and a `secrets/`
+      folder for SOPS-encrypted files named by env var).
 - [x] `config/agents.env.example` created: non-secret global defaults —
       `REMOTE_USER` (empty = current `$USER`), `HERMES_HOST=hermes.lan`,
       `OPENCLAW_HOST=openclaw.lan`, `OPENHANDS_HOST=openhands.lan`,
       `AGENTS`, `SSH_OPTS`, `SUDO_SCRIPT_NAME`.
 - [ ] Fill per-agent `config.env.example` ports and install dirs once
       phase 0 confirms them (OpenClaw port 18789 is reported, unverified).
-- [x] `config/secrets.env.example` created: only `pass://` references, one
-      line per secret (agent API keys, model provider keys). No real
-      values, ever.
+- [x] Per-agent `secrets/` folders created (`agents/<agent>/secrets/`):
+      one SOPS-encrypted file per secret, file name = env var name in
+      capitals. Encrypted files may be committed; plaintext values and
+      private keys never. The old Proton Pass example file was removed.
 - [ ] Add local env files (`.env`, resolved secrets) to `.gitignore`;
       confirm with `git check-ignore` and `git status` that they stay out.
 - [ ] `remote/lib/common.sh`: logging with a prefix, `die()` on failure,
@@ -226,25 +230,44 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 - [ ] `nginx -t` must pass before reload; on failure the sudo script stops
       and leaves the previous working config in place.
 
-## Phase 6 — Secrets plumbing (Proton Pass)
+## Phase 6 — Secrets plumbing (SOPS + current SSH key)
 
-- [ ] Document the operator flow in the README:
-      `pass-cli run --env-file config/secrets.env.example -- ./bin/deploy.sh hermes`
-      (exact flags confirmed in phase 0).
-- [ ] Provider keys: one `pass://` reference per provider confirmed in
-      phase 0 (starting with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). The
-      selected provider's key goes into the agent secrets file;
-      `MODEL_PROVIDER` / `MODEL_NAME` themselves are not secrets.
-- [ ] The controller passes resolved values to the remote script over SSH
+- [ ] Operator key setup (once, documented in the README): derive the age
+      recipient from the current SSH public key with `ssh-to-age`; keep the
+      private age key only on the operator machine, mode 600, outside the
+      repo (for example under `~/.config/sops/`). The SSH private key itself
+      never leaves the operator machine.
+- [ ] Secret creation flow: for each needed variable, write a plaintext
+      dotenv file containing exactly `NAME=value` outside git, encrypt it
+      with `sops encrypt --age <recipient>` into
+      `agents/<agent>/secrets/<NAME>` (file name = env var name, capitals),
+      then delete the plaintext. Add SOPS creation rules (`.sops.yaml`)
+      only with a placeholder recipient — never commit a real private key.
+- [ ] Loader in `bin/deploy.sh`: for every file in
+      `agents/<agent>/secrets/`, take the variable name from the file name,
+      decrypt locally with `sops decrypt`, and export the value. Decryption
+      happens only on the operator machine — never on the server, never in
+      Docker tests with real keys (tests use a throwaway age key + dummy
+      values, or skip decryption).
+- [ ] Provider keys: one encrypted file per provider confirmed in phase 0
+      (starting with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), in each agent
+      folder that uses that provider. The selected provider's key goes into
+      the agent secrets file (phase 3); `MODEL_PROVIDER` / `MODEL_NAME`
+      themselves are not secrets.
+- [ ] The controller passes decrypted values to the remote script over SSH
       as environment variables only; the remote script stages them into the
       mode-600 secrets file (phase 3). Values never appear in argv, logs,
-      generated scripts, or this repo.
+      generated scripts, or plaintext in this repo.
 - [ ] SSH key handling by variable (`SSH_KEY` path on the operator machine);
       key material is never copied into the repo or the server by the
       deploy scripts.
+- [ ] Rotation: when the SSH key changes, derive the new recipient and
+      re-encrypt every `agents/<agent>/secrets/*` file; document the exact
+      commands.
 - [ ] A pre-commit sanity check (script or documented manual step): no
-      `.env` file, no `pass-cli` session/token files, and no staged secret
-      files are ever tracked by git.
+      plaintext `.env` file, no private age/SSH key, and no decrypted
+      output is ever tracked by git. Encrypted `secrets/*` files are the
+      only secret artifacts allowed in the repo.
 
 ## Phase 7 — Docker tests (no SSH inside Docker)
 
@@ -299,7 +322,7 @@ prerequisite the sudo script installs, while the agents still run natively.
 ## Phase 8 — First real-server run
 
 - [ ] Pick one agent and one staging server (start with `hermes.lan`).
-- [ ] Run the controller with real Proton Pass secrets; run the generated
+- [ ] Run the controller with secrets decrypted locally from SOPS; run the generated
       sudo script as the operator.
 - [ ] Verify on the server: `systemctl --user status <agent>`,
       `journalctl --user -u <agent>`, linger still on
@@ -356,5 +379,6 @@ prerequisite the sudo script installs, while the agents still run natively.
       `front_end/` app where the agent has one, its built-in UI otherwise.
 - [ ] Docker tests for all three agents are green, including the no-sudo,
       idempotency, update, and reboot checks.
-- [ ] No secret value exists anywhere in the repo; `git status` shows only
+- [ ] No plaintext secret or private key exists anywhere in the repo
+      (only SOPS-encrypted `secrets/*` files); `git status` shows only
       intended files.

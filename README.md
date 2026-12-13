@@ -40,9 +40,10 @@ Agents supported:
    Docker, and other prerequisites, enables **linger** for your user
    (`loginctl enable-linger`, see below), installs the Nginx site on port 80,
    and reloads Nginx.
-6. Secrets (API keys, tokens, SSH keys) are never stored in this repo. They
-   are resolved from Proton Pass with the `pass-cli` CLI on your machine and
-   passed to the remote script as environment variables (see Secrets).
+6. Secrets (API keys, tokens) live SOPS-encrypted in each agent's
+   `secrets/` folder — one file per environment variable, the file name in
+   capitals — are decrypted only on your machine, and are passed to the
+   remote script as environment variables (see Secrets).
 
 ### No sudo for the deploy user
 
@@ -96,11 +97,11 @@ remote/lib/common.sh         Shared helpers (staging, systemd, nginx, logging)
 remote/systemd/              Shared systemd --user unit templates
 remote/nginx/                Shared Nginx site templates (port 80, no SSL yet)
 remote/sudo/                 Template of the generated root script (apt, Docker, linger, nginx)
-agents/hermes/               Hermes: install.sh, config/ (incl. model/provider), skills/, front_end/
-agents/openclaw/             OpenClaw: install.sh, config/ (incl. model/provider), skills/, front_end/
-agents/openhands/            OpenHands: install.sh, config/ (incl. model/provider), skills/, front_end/
+agents/hermes/               Hermes: install.sh, config/ (incl. model/provider), skills/, front_end/, secrets/
+agents/openclaw/             OpenClaw: install.sh, config/ (incl. model/provider), skills/, front_end/, secrets/
+agents/openhands/            OpenHands: install.sh, config/ (incl. model/provider), skills/, front_end/, secrets/
 config/agents.env.example    Global non-secret defaults (user, hosts)
-config/secrets.env.example   Secret references only (pass:// URIs, no values)
+agents/<agent>/secrets/      SOPS-encrypted secrets, file name = env var name (capitals)
 tests/run-docker-tests.sh    Docker test runner (see Testing)
 TODO.md                      Detailed implementation plan
 ```
@@ -168,7 +169,7 @@ uncommitted env file. No variable is hardcoded in a script.
 | `SERVICE_NAME` | per agent | systemd unit name |
 | `MODEL_PROVIDER` | none (required) | LLM provider for the agent, e.g. `anthropic` or `openai`; exact values per agent verified in TODO phase 0 |
 | `MODEL_NAME` | none (required) | Model identifier for that provider; exact format per agent verified in TODO phase 0 |
-| `HERMES_API_KEY`, `OPENCLAW_API_KEY`, `OPENHANDS_API_KEY` | none | Agent API keys, from Proton Pass |
+| `HERMES_API_KEY`, `OPENCLAW_API_KEY`, `OPENHANDS_API_KEY` | none | Agent API keys, SOPS-encrypted in `agents/<agent>/secrets/` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | none | Model provider keys, if the agent needs them |
 
 Each agent by default gets its **own server**: `hermes.lan` runs Hermes,
@@ -217,8 +218,9 @@ environment:
   exact accepted values and formats differ per agent and are verified in
   TODO phase 0.
 - The provider API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or another
-  provider confirmed in phase 0) comes from Proton Pass through the
-  secrets file — never from the config files in `agents/<agent>/config/`.
+  provider confirmed in phase 0) comes from the SOPS-encrypted
+  `agents/<agent>/secrets/` folder — never from the config files in
+  `agents/<agent>/config/`.
 - On install and on update, the deploy script renders the agent's
   `config/` templates with these values, copies `config/` and `skills/`
   to the server (server-only files are left untouched), validates the
@@ -226,26 +228,31 @@ environment:
   the `systemd --user` service. An unknown provider or model fails loudly
   before any restart.
 
-## Secrets: Proton Pass
+## Secrets: SOPS with your SSH key
 
-Secrets live in Proton Pass, not in this repo and not in the scripts.
+Secrets are encrypted with [SOPS](https://github.com/getsops/sops) to an age
+recipient derived from your current SSH key. There is no paid vault and no
+server-side secret store.
 
-1. `config/secrets.env.example` contains only references, never values:
-
-   ```text
-   HERMES_API_KEY=pass://vault/agent-bootstrap/hermes/api-key
-   OPENAI_API_KEY=pass://vault/agent-bootstrap/openai/api-key
-   ```
-
-2. On your machine, resolve and inject them with the Proton Pass CLI
-   (`pass-cli run --env-file <file> -- <command>`). Authentication is through
-   the system keyring or the `PROTON_PASS_*` environment variables that
-   `pass-cli` itself reads — those values also stay out of the repo.
-3. The controller receives the resolved values as environment variables and
-   passes them to the remote script over the SSH session only. They are then
-   written to the mode-600 systemd --user environment file on the server.
-4. SSH keys follow the same rule: reference them by variable (`SSH_KEY`),
-   never commit key material. `.env` files stay git-ignored.
+1. Each agent folder holds its secrets, one file per environment variable,
+   the file name being the variable name in capitals — for example
+   `agents/hermes/secrets/ANTHROPIC_API_KEY` or
+   `agents/openclaw/secrets/OPENAI_API_KEY`. Each file is a SOPS-encrypted
+   dotenv file holding `NAME=value` for its own name. Encrypted files are
+   committed and pushed; plaintext values are never committed.
+2. The recipient is derived from your current SSH public key, by default
+   `~/.ssh/id_ed25519.pub`, converted with `ssh-to-age`. The matching
+   private age key stays only on your machine (mode 600, outside the repo).
+   Your SSH private key itself is never copied anywhere.
+3. At deploy time the controller decrypts each file locally with
+   `sops decrypt` — decryption happens only on your machine, never on the
+   server — and passes the values to the remote script over the SSH session
+   as environment variables. The remote script writes them to the mode-600
+   `systemd --user` environment file on the server.
+4. SSH keys for connecting follow the same rule: reference them by variable
+   (`SSH_KEY`), never commit key material. Plaintext `.env` files stay
+   git-ignored. Rotating the SSH key means deriving a new recipient and
+   re-encrypting every `secrets/` file (TODO phase 6).
 
 ## Testing with Docker
 

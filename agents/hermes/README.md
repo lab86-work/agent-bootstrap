@@ -7,7 +7,7 @@ Planned contents:
 - `install.sh` — standard installer, or update if already installed.
   Runs as the SSH user, without sudo.
 - `config.env.example` — Hermes variables (non-secret defaults). Secrets
-  stay in `config/secrets.env.example` as `pass://` references.
+  stay SOPS-encrypted in `secrets/` (file name = env var name).
 - `config/` — files deployed to the Hermes config directory on the server,
   including model and provider settings rendered from environment variables.
 - `skills/` — skill folders deployed to the Hermes skills directory on the
