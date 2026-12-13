@@ -32,10 +32,10 @@ Agents supported:
    - writes its Nginx site definition as a ready-to-apply file and generates
      a separate **sudo script** on the server.
 5. You run that generated sudo script once with `sudo` on the server. It does
-   the privileged steps only: `apt update` and `apt upgrade`, installs Nginx
-   and prerequisites, enables **linger** for your user (`loginctl
-   enable-linger`, see below), installs the Nginx site on port 80, and
-   reloads Nginx.
+   the privileged steps only: `apt update` and `apt upgrade`, installs Nginx,
+   Docker, and other prerequisites, enables **linger** for your user
+   (`loginctl enable-linger`, see below), installs the Nginx site on port 80,
+   and reloads Nginx.
 6. Secrets (API keys, tokens, SSH keys) are never stored in this repo. They
    are resolved from Proton Pass with the `pass-cli` CLI on your machine and
    passed to the remote script as environment variables (see Secrets).
@@ -47,8 +47,9 @@ The SSH user has no sudo rights, and the deploy scripts never call `sudo`.
 - Everything the agent needs in user space (the agent itself, its config,
   its `systemd --user` unit, and its secrets file) is installed by the remote
   script as the SSH user. No root needed for any of it.
-- Steps that need root — `apt`, enabling linger for the user, and the Nginx
-  site in `/etc/nginx/` — are collected into one generated Bash script,
+- Steps that need root — `apt`, installing Docker, enabling linger for the
+  user, and the Nginx site in `/etc/nginx/` — are collected into one
+  generated Bash script,
   for example `~/agent-bootstrap-<agent>-sudo.sh` on the server
   (name configurable with `SUDO_SCRIPT_NAME`).
 - The remote script prints the exact command to run it and exits without
@@ -159,8 +160,12 @@ Each agent by default gets its **own server**: `hermes.lan` runs Hermes,
 `openclaw.lan` runs OpenClaw, and `openhands.lan` runs OpenHands. The same
 scripts must also work when several agents share one server.
 
-Agents are installed **natively** on the server. No Docker on the target
-server. Docker is used only to test the scripts locally (see Testing).
+Agents are installed **natively** on the server and run as native processes
+under `systemd --user` — never inside a container. Docker **is** installed
+on the target server (by the sudo script) because agents such as OpenHands
+need the Docker daemon at run time for their own sandboxes. The agent itself
+always stays native. Docker is also used locally to test the scripts
+(see Testing).
 
 ## systemd --user and Nginx
 
@@ -172,6 +177,12 @@ server. Docker is used only to test the scripts locally (see Testing).
 - Linger (enabled by the sudo script) makes the user service manager start
   at boot, so the enabled service comes back after a reboot with no user
   logged in. Logs are read with `journalctl --user -u <agent>`.
+- Docker is the one exception to "no system services": the Docker daemon
+  installed by the sudo script runs system-wide, because agents such as
+  OpenHands use it for their sandboxes. The agents themselves never run in
+  Docker. The sudo script adds the deploy user to the `docker` group so the
+  native agent process can reach the daemon — note that `docker` group
+  membership is effectively root-equivalent on the server.
 - Secrets reach the service through a user-owned environment file
   (`~/.config/<agent>/<agent>.env`, mode `600`) named by an environment
   variable, loaded with `EnvironmentFile=`. The deploy script creates it
@@ -223,8 +234,11 @@ Each test run must prove:
    generated sudo script, and says plainly that the sudo script still has
    to be run.
 3. Sudo script: running the generated script as root does the `apt` upgrade,
-   enables linger for the test user, installs the Nginx site, and passes
-   `nginx -t`. Running it twice is safe.
+   installs Docker, enables linger for the test user, installs the Nginx
+   site, and passes `nginx -t`. Running it twice is safe. (Running a Docker
+   daemon inside the test container needs a privileged container; where
+   that is not possible the test must say so plainly instead of passing
+   silently.)
 4. Idempotency: running the deploy script a second time updates instead of
    breaking.
 5. Update path: `--update` on an installed agent succeeds.

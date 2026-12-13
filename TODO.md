@@ -5,8 +5,10 @@ Detailed plan. Work top to bottom. A phase is done only when its checks pass.
 Hard rules for all phases:
 
 - Bash only, `set -euo pipefail`, non-interactive everywhere.
-- Target: Ubuntu Server. Docker is for tests only; agents are installed
-  natively on the server, never in Docker there.
+- Target: Ubuntu Server. Docker **is installed on the server** (the agents
+  need the daemon at run time, e.g. OpenHands sandboxes), but no agent runs
+  inside a container: agents are installed and run natively under
+  `systemd --user`. Docker is also used locally for tests.
 - The SSH deploy user has **no sudo**. Deploy scripts never call `sudo`.
   Privileged steps go into a generated sudo script that the operator runs
   manually with `sudo` on the server.
@@ -40,20 +42,26 @@ found online disagree with each other; treat them as candidates, not truth.
       Our design uses `systemctl --user` everywhere (see phase 3); record
       whether we keep the installer-created unit or render our own.
 - [ ] OpenClaw: update command; config directory; API-key variables.
-- [ ] OpenHands (native, no Docker on the server): choose the one standard
+- [ ] OpenHands (native process; Docker daemon on the server is allowed as
+      its runtime): choose the one standard
       installer (official install script vs `uv tool install openhands
       --python 3.12`). Confirm the Python 3.12 requirement and how the
       no-sudo user gets `uv`.
 - [ ] OpenHands: confirm how it is served as a long-running service — web
       port (if any), start command, config files, API-key variables.
-- [ ] OpenHands open question: its sandbox/runtime may still want Docker
-      internally even for a native install. Verify this. If native serving
-      truly needs Docker, stop and decide with the operator before coding
-      that agent; do not silently add Docker to the server.
+- [ ] OpenHands: confirm the native install uses the Docker daemon for its
+      sandbox/runtime, and which Docker version it needs. This is expected
+      and allowed — Docker on the server is a prerequisite, while the
+      OpenHands process itself stays native under `systemd --user`.
 - [ ] Proton Pass CLI (`pass-cli`): confirm install method, login
       (interactive and non-interactive), `pass-cli run --env-file <file>`
       syntax, and the `pass://vault/item/field` reference format on the
       installed version.
+- [ ] Docker on the server: choose the standard install method (Ubuntu
+      `apt` package vs the official Docker apt repository), confirm the
+      version, and confirm the deploy user reaches the daemon via the
+      `docker` group (added by the sudo script). Record that `docker` group
+      membership is effectively root-equivalent.
 - [ ] Confirm supported Ubuntu version(s): Ubuntu Server 24.04 LTS first;
       note anything that also claims 22.04 support.
 - [ ] Record all verified facts (installer URL, flags, binary path, port,
@@ -145,7 +153,16 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 - [ ] `set -euo pipefail`, `DEBIAN_FRONTEND=noninteractive`.
 - [ ] `apt update && apt upgrade` — on install and on update runs alike.
 - [ ] Install prerequisites from phase 0 (for example Node.js, Python 3.12,
-      `uv`, `curl`) and Nginx itself, if missing.
+      `uv`, `curl`), Nginx itself, and **Docker** (phase 0 method), if
+      missing. Docker is a server prerequisite only; no agent runs in a
+      container.
+- [ ] Enable and start the Docker daemon (`systemctl enable --now docker`
+      — the one system service in this design) and add the deploy user to
+      the `docker` group: `usermod -aG docker <REMOTE_USER>`. Warn the
+      operator that this group is effectively root-equivalent, and that
+      the new membership applies to fresh sessions / the user service
+      manager (linger restart or re-login), so verify with a fresh
+      `id` and `docker ps` as that user before finishing.
 - [ ] Enable linger for the deploy user:
       `loginctl enable-linger <REMOTE_USER>`; verify with
       `loginctl show-user <REMOTE_USER> --property=Linger` → `Linger=yes`.
@@ -189,8 +206,9 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 
 ## Phase 7 — Docker tests (no SSH inside Docker)
 
-Tests run the remote script directly in a fresh Ubuntu container. Docker
-exists only here, never on the target server.
+Tests run the remote script directly in a fresh Ubuntu container. This is
+the second use of Docker (local testing); on the target server Docker is a
+prerequisite the sudo script installs, while the agents still run natively.
 
 - [ ] `tests/Dockerfile` / test image based on Ubuntu Server 24.04 with
       systemd as PID 1 (privileged container), or — if that proves
@@ -205,7 +223,11 @@ exists only here, never on the target server.
       sudo script generated and executable, summary names the pending
       `sudo` command.
 - [ ] Run the generated sudo script as root inside the container; assert:
-      `apt` upgrade ran, linger is enabled for the test user
+      `apt` upgrade ran, Docker is installed and the test user can reach
+      the daemon (privileged container required for Docker-in-Docker; if
+      the environment cannot do that, assert the install steps and report
+      the daemon check as not run — never as passed), linger is enabled
+      for the test user
       (`loginctl show-user <user> --property=Linger` → `Linger=yes`),
       `systemctl --user is-enabled` and `is-active` pass for the test user,
       `nginx -t` passes.
@@ -252,9 +274,10 @@ exists only here, never on the target server.
 
 ## Open questions to settle in phase 0
 
-- [ ] OpenHands native service shape, and whether it needs Docker at run
-      time internally (see phase 0). If it does, that conflicts with
-      "no Docker on the server" and needs an explicit operator decision.
+- [x] Docker on the server: decided — Docker is installed on target
+      servers as a prerequisite/runtime (OpenHands sandboxes), while every
+      agent process itself runs natively under `systemd --user`, never in
+      a container. Remaining phase 0 detail: install method and version.
 - [x] systemd model decided: `systemctl --user` on the server, with linger
       enabled by the sudo script so user services survive reboots. No
       system services. Per-agent detail (own rendered unit vs the unit an
@@ -270,8 +293,9 @@ exists only here, never on the target server.
 - [ ] `./bin/deploy.sh <agent>` installs or updates the agent on a fresh or
       existing Ubuntu Server over SSH, run as a user without sudo.
 - [ ] The generated sudo script, run once by the operator, completes apt,
-      linger, and Nginx setup; the agent itself runs under
-      `systemctl --user`; re-running everything changes nothing unsafe.
+      Docker install, linger, and Nginx setup; the agent itself runs
+      natively under `systemctl --user` (never in a container);
+      re-running everything changes nothing unsafe.
 - [ ] The agent answers on `http://<host>/` (port 80) and is still running
       after a server reboot, with no user logged in (linger doing its job).
 - [ ] Docker tests for all three agents are green, including the no-sudo,
