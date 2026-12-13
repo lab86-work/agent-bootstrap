@@ -143,6 +143,16 @@ deploy_config_tree() {
     esac
     rel="${f#"$src"/}"
     case "$rel" in
+      *.seed.tpl)
+        # Seed-only: render only when the target does not exist yet, so an
+        # operator-managed config on the server is never clobbered.
+        if [ -e "$dst/${rel%.seed.tpl}" ]; then
+          log "config: keeping existing $dst/${rel%.seed.tpl} (seed template skipped)"
+        else
+          render_template "$f" "$dst/${rel%.seed.tpl}"
+        fi
+        count=$((count + 1)); continue
+        ;;
       *.tpl)
         render_template "$f" "$dst/${rel%.tpl}"
         ;;

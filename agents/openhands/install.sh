@@ -14,7 +14,7 @@ SKILLS_DIR="${SKILLS_DIR:-$OPENHANDS_HOME/skills}"
 FRONTEND_DIR=""
 SERVICE_NAME="${SERVICE_NAME:-openhands}"
 AGENT_PORT="${AGENT_PORT:-12000}"
-SECRET_ENV_VARS="ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY"
+SECRET_ENV_VARS="FORGEJO_TOKEN PENNYROUTER_API_KEY ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY"
 REQUIRED_SECRET_VARS=""
 EXTRA_ENV_VARS="LLM_MODEL LLM_API_KEY LLM_BASE_URL"
 
@@ -60,21 +60,36 @@ agent_configure_model() {
 # Sets LLM_MODEL / LLM_API_KEY / LLM_BASE_URL in the current environment
 # from MODEL_PROVIDER / MODEL_NAME and the provider secret variables.
 agent_model_env() {
+  # Default: MODEL_PROVIDER=custom against MODEL_BASE_URL
+  # (http://gateway.srv.lan/v1). LiteLLM speaks openai/* to such gateways,
+  # so the model becomes openai/<MODEL_NAME> (e.g. openai/openrouter/pair/low).
   case "$MODEL_PROVIDER" in
+    custom)
+      LLM_API_KEY="${PENNYROUTER_API_KEY:-${OPENAI_API_KEY:-}}"
+      case "$MODEL_NAME" in
+        openai/*) LLM_MODEL="$MODEL_NAME" ;;
+        *) LLM_MODEL="openai/$MODEL_NAME" ;;
+      esac
+      ;;
     anthropic) LLM_API_KEY="${ANTHROPIC_API_KEY:-}" ;;
     openai)    LLM_API_KEY="${OPENAI_API_KEY:-}" ;;
     openrouter) LLM_API_KEY="${OPENROUTER_API_KEY:-}" ;;
     *) warn "unknown MODEL_PROVIDER '$MODEL_PROVIDER'; LLM_API_KEY left unset" ;;
   esac
-  case "$MODEL_NAME" in
-    */*) LLM_MODEL="$MODEL_NAME" ;;
-    *) LLM_MODEL="$MODEL_PROVIDER/$MODEL_NAME" ;;
-  esac
+  if [ "$MODEL_PROVIDER" != "custom" ] && [ "$MODEL_PROVIDER" != "pennyrouter" ]; then
+    case "$MODEL_NAME" in
+      */*) LLM_MODEL="$MODEL_NAME" ;;
+      *) LLM_MODEL="$MODEL_PROVIDER/$MODEL_NAME" ;;
+    esac
+  fi
+  if [ -z "${LLM_BASE_URL:-}" ] && [ -n "${MODEL_BASE_URL:-}" ]; then
+    LLM_BASE_URL="$MODEL_BASE_URL"
+  fi
   export LLM_MODEL LLM_API_KEY
   if [ -n "${LLM_BASE_URL:-}" ]; then
     export LLM_BASE_URL
   fi
-  [ -n "${LLM_API_KEY:-}" ] || die "no API key for provider '$MODEL_PROVIDER' (looked in ANTHROPIC_API_KEY / OPENAI_API_KEY / OPENROUTER_API_KEY)" 
+  [ -n "${LLM_API_KEY:-}" ] || die "no API key for provider '$MODEL_PROVIDER' (looked in PENNYROUTER_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY / OPENROUTER_API_KEY)"
 }
 
 agent_service_cmd() {

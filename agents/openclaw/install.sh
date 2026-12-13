@@ -14,7 +14,7 @@ FRONTEND_DIR=""
 SERVICE_NAME="${SERVICE_NAME:-openclaw}"
 AGENT_PORT="${AGENT_PORT:-18789}"
 AGENT_VERSION="${AGENT_VERSION:-}"
-SECRET_ENV_VARS="ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY GEMINI_API_KEY"
+SECRET_ENV_VARS="FORGEJO_TOKEN PENNYROUTER_API_KEY ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GOOGLE_API_KEY GEMINI_API_KEY"
 REQUIRED_SECRET_VARS=""
 EXTRA_ENV_VARS=""
 
@@ -51,10 +51,22 @@ agent_configure_model() {
   require_var MODEL_PROVIDER
   require_var MODEL_NAME
   mkdir -p "$OPENCLAW_HOME/workspace/skills" "$OPENCLAW_HOME/workspace/.agents/skills"
+  # Resolve the provider id: existing servers use "pennyrouter" for the
+  # custom gateway (http://gateway.srv.lan/v1); fresh installs use "custom".
+  local provider_id="pennyrouter"
+  if [ -f "$CONFIG_DIR/openclaw.json" ]; then
+    if grep -q '"pennyrouter"' "$CONFIG_DIR/openclaw.json"; then
+      provider_id="pennyrouter"
+    elif grep -q '"custom"' "$CONFIG_DIR/openclaw.json"; then
+      provider_id="custom"
+    else
+      provider_id="$MODEL_PROVIDER"
+    fi
+  fi
   local ref
   case "$MODEL_NAME" in
-    */*) ref="$MODEL_NAME" ;;
-    *) ref="$MODEL_PROVIDER/$MODEL_NAME" ;;
+    "$provider_id/"*) ref="$MODEL_NAME" ;;
+    *) ref="$provider_id/$MODEL_NAME" ;;
   esac
   log "configuring OpenClaw model: ref=$ref port=$AGENT_PORT"
   export PATH="$HOME/.npm-global/bin:$PATH"
@@ -67,7 +79,8 @@ agent_configure_model() {
     cat > "$cfg" <<EOF
 {
   "gateway": { "mode": "local", "port": $AGENT_PORT, "trustedProxies": ["127.0.0.1"] },
-  "agents": { "defaults": { "model": "$ref" } }
+  "agents": { "defaults": { "model": "$ref" } },
+  "models": { "providers": { "pennyrouter": { "baseUrl": "${MODEL_BASE_URL:-http://gateway.srv.lan/v1}", "api": "openai-completions", "models": [{ "id": "$MODEL_NAME", "name": "$MODEL_NAME" }] } } }
 }
 EOF
     log "seeded minimal OpenClaw config: $cfg"
@@ -79,6 +92,15 @@ EOF
   # The model ref is validated against the provider catalog: an unknown
   # model (e.g. a dummy test value) is rejected here. The gateway still
   # serves its UI with the runtime default model in that case.
+  if [ -n "${MODEL_BASE_URL:-}" ]; then
+    "$BINARY_PATH" config set "models.providers.$provider_id.baseUrl" "$MODEL_BASE_URL" </dev/null >/dev/null 2>&1 \
+      || warn "could not set models.providers.$provider_id.baseUrl"
+  fi
+  if [ -n "${PENNYROUTER_API_KEY:-}" ]; then
+    "$BINARY_PATH" config set "models.providers.$provider_id.apiKey" "$PENNYROUTER_API_KEY" </dev/null >/dev/null 2>&1 \
+      || warn "could not set models.providers.$provider_id.apiKey from PENNYROUTER_API_KEY"
+    log "wrote PENNYROUTER_API_KEY into openclaw config (value not printed)"
+  fi
   local model_out
   model_out="$("$BINARY_PATH" config set agents.defaults.model "$ref" </dev/null 2>&1)" || true
   case "$model_out" in

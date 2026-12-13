@@ -122,9 +122,10 @@ deploy_one() {
   target="$REMOTE_USER@$host"
   staging="agent-bootstrap/$agent"
 
-  if [ -z "${MODEL_PROVIDER:-}" ] || [ -z "${MODEL_NAME:-}" ]; then
-    die "MODEL_PROVIDER and MODEL_NAME must be set (see config/agents.env.example)"
-  fi
+  MODEL_PROVIDER="${MODEL_PROVIDER:-pennyrouter}"
+  MODEL_NAME="${MODEL_NAME:-openrouter/pair/low}"
+  MODEL_BASE_URL="${MODEL_BASE_URL:-http://gateway.srv.lan/v1}"
+  export MODEL_PROVIDER MODEL_NAME MODEL_BASE_URL
 
   load_secrets "$agent"
 
@@ -164,8 +165,8 @@ deploy_one() {
     printf 'REMOTE_USER=%s\n' "$REMOTE_USER"
     printf 'MODEL_PROVIDER=%s\n' "$MODEL_PROVIDER"
     printf 'MODEL_NAME=%s\n' "$MODEL_NAME"
-    for var in AGENT_PORT AGENT_VERSION AGENT_CHANNEL LLM_BASE_URL \
-               START_SERVICE SUDO_SCRIPT_NAME USE_SSL SSL_DAYS; do
+    for var in AGENT_PORT AGENT_VERSION AGENT_CHANNEL LLM_BASE_URL MODEL_BASE_URL \
+               START_SERVICE SUDO_SCRIPT_NAME USE_SSL SSL_DAYS FORGEJO_URL; do
       if [ -n "${!var:-}" ]; then
         printf '%s=%q\n' "$var" "${!var}"
       fi
@@ -176,7 +177,7 @@ deploy_one() {
                KIMI_API_KEY MINIMAX_API_KEY MINIMAX_CN_API_KEY \
                NVIDIA_API_KEY XIAOMI_API_KEY ARCEEAI_API_KEY \
                OLLAMA_API_KEY DEEPINFRA_API_KEY KILOCODE_API_KEY \
-               AI_GATEWAY_API_KEY HERMES_API_KEY OPENCLAW_API_KEY \
+               AI_GATEWAY_API_KEY PENNYROUTER_API_KEY FORGEJO_TOKEN HERMES_API_KEY OPENCLAW_API_KEY \
                OPENHANDS_API_KEY; do
       if [ -n "${!var:-}" ]; then
         printf '%s=%q\n' "$var" "${!var}"

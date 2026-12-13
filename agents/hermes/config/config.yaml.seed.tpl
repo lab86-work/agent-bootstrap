@@ -4,3 +4,4 @@
 model:
   provider: "{{MODEL_PROVIDER}}"
   default: "{{MODEL_NAME}}"
+  base_url: "{{MODEL_BASE_URL}}"

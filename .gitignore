@@ -232,7 +232,9 @@ __marimo__/
 *.env.local
 .env.*
 !*.env.example
-agents/*/secrets/*.env
+agents/*/secrets/*
+!agents/*/secrets/README.md
+!agents/*/secrets/*.example
 **/age-key.txt
 **/id_ed25519
 **/id_rsa

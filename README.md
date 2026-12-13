@@ -217,9 +217,16 @@ always stays native. Docker is also used locally to test the scripts
 Each agent is configured with a model provider and a model, from the
 environment:
 
-- `MODEL_PROVIDER` and `MODEL_NAME` select the provider and model. The
-  exact accepted values and formats differ per agent and are verified in
-  TODO phase 0.
+- Defaults: `MODEL_PROVIDER=pennyrouter`, `MODEL_NAME=openrouter/pair/low`,
+  `MODEL_BASE_URL=http://gateway.srv.lan/v1`. PennyRouter is the single
+  provider for all agents: a custom OpenAI-compatible gateway (matched
+  against the existing server configs, checked 2026-12-13). Per agent the
+  name differs: Hermes uses provider `custom` + `base_url`, OpenClaw uses
+  provider id `pennyrouter` (`openai-completions`), OpenHands/LiteLLM uses
+  the `openai/` prefix against the same base URL. The key is
+  `PENNYROUTER_API_KEY` in each agent's `secrets/` folder.
+  Per-agent rendering differs (Hermes `model.*` keys, OpenClaw
+  `provider/model` ref, OpenHands `LLM_MODEL`/`LLM_BASE_URL`).
 - The provider API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or another
   provider confirmed in phase 0) comes from the SOPS-encrypted
   `agents/<agent>/secrets/` folder — never from the config files in
@@ -253,7 +260,16 @@ server-side secret store.
    server — and passes the values to the remote script over the SSH session
    as environment variables. The remote script writes them to the mode-600
    `systemd --user` environment file on the server.
-4. SSH keys for connecting follow the same rule: reference them by variable
+4. Placeholders: each `agents/<agent>/secrets/` folder contains tracked
+   `<ENV_VAR_NAME>.example` files (empty values). Copy one to the same name
+   without `.example`, fill in the real value, then encrypt in place with
+   `bin/encrypt-secrets.sh <agent>` (SOPS to your current SSH public key).
+   Plaintext files are git-ignored; commit the encrypted result with the
+   printed `git add -f` command. The script skips empty and already
+   encrypted files and never prints values.
+5. Forgejo: every agent gets `FORGEJO_URL` (default `http://forgejo.lan`)
+   and a per-server `FORGEJO_TOKEN` secret the same way.
+6. SSH keys for connecting follow the same rule: reference them by variable
    (`SSH_KEY`), never commit key material. Plaintext `.env` files stay
    git-ignored. Rotating the SSH key means re-encrypting every `secrets/` file
    to the new public key. With the old private key available

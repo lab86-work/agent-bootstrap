@@ -345,6 +345,26 @@ prerequisite the sudo script installs, while the agents still run natively.
 
 ## Phase 8 — First real-server run
 
+Server survey 2026-12-13 (read-only SSH as current user `lsk`):
+all three servers exist with agents already installed and running.
+- hermes.lan: Hermes v1.0.2, `hermes-gateway` user service active,
+  config `model.provider=custom` (base `https://api.subq.ai/v1`, other
+  entries via `http://gateway.srv.lan/v1`), Nginx `hermes.conf` active.
+- openclaw.lan: OpenClaw 2026.12.9, `openclaw-gateway` active, provider
+  `pennyrouter` at `http://gateway.srv.lan/v1`, model
+  `pennyrouter/openrouter/pair/agent` (alias Low = `.../pair/low`),
+  existing Nginx site active.
+- openhands.lan: Agent Canvas running on :8000 (no systemd unit found),
+  profiles under `~/.openhands/profiles/` (Low = `openhands/openrouter/pair/low`
+  via the same gateway), Nginx site active (file named `onpenhands.lan`,
+  server_name `openhands.lan`). DECISION NEEDED before deploying our
+  OpenHands CLI-web unit there: keep Canvas, or switch to CLI web :12000.
+Defaults now align with the servers: provider `custom`, model
+`openrouter/pair/low`, base URL `http://gateway.srv.lan/v1`, Forgejo at
+`http://forgejo.lan` with per-server `FORGEJO_TOKEN` secrets. Existing
+configs are preserved (Hermes config is seed-only; OpenClaw sets keys on
+the existing config and resolves the `pennyrouter` provider id).
+
 - [ ] Pick one agent and one staging server (start with `hermes.lan`).
 - [ ] Run the controller with secrets decrypted locally from SOPS; run the generated
       sudo script as the operator.

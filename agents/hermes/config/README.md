@@ -15,3 +15,7 @@ Deploy behavior:
 
 TODO phase 0: verify the exact target directory on the server and which
 config files Hermes reads. Add example files here once verified.
+
+Forgejo: this agent reaches the local Forgejo at `FORGEJO_URL`
+(default `http://forgejo.lan`); its per-server token arrives as
+`FORGEJO_TOKEN` through the secrets env file (see ../secrets/).
