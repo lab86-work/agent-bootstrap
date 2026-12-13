@@ -156,6 +156,18 @@ deploy_config_tree() {
   log "config: deployed $count file(s) to $dst"
 }
 
+# Point systemctl --user at the user's session bus when the invoking
+# context (ssh exec, docker exec, cron) did not set the session env.
+setup_user_bus() {
+  local uid_dir="/run/user/$(id -u)"
+  if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "$uid_dir" ]; then
+    export XDG_RUNTIME_DIR="$uid_dir"
+  fi
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  fi
+}
+
 agent_binary_ready() {
   [ -n "${BINARY_PATH:-}" ] && [ -x "$BINARY_PATH" ]
 }

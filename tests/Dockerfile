@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      systemd systemd-sysv dbus \
+      systemd systemd-sysv dbus libpam-systemd \
       ca-certificates curl git sudo \
  && rm -rf /var/lib/apt/lists/*
 

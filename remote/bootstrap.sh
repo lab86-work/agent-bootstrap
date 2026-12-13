@@ -23,6 +23,8 @@ AGENT_DIR="$STAGED_DIR/$AGENT_NAME"
 # shellcheck source=agents/hermes/install.sh
 source "$AGENT_DIR/install.sh"
 
+REMOTE_USER="${REMOTE_USER:-$(id -un)}"
+export REMOTE_USER
 SERVER_NAME="${SERVER_NAME:-$AGENT_NAME.lan}"
 AGENT_ACTION="${AGENT_ACTION:-auto}"
 START_SERVICE="${START_SERVICE:-1}"
@@ -37,6 +39,22 @@ export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
 export DEPLOY_HOME="$HOME"
 
 log "agent=$AGENT_NAME server=$SERVER_NAME port=$AGENT_PORT action=$AGENT_ACTION user=$(id -un)"
+
+# --- staged Nginx site + generated sudo script (EARLY, before install) ----
+# A fresh server needs the sudo script (prerequisites) before the agent
+# installer can succeed, so generate both files up front. Re-running the
+# deploy regenerates identical files.
+NGINX_TPL="$SCRIPT_DIR/nginx/agent.conf.tpl"
+if [ -f "$AGENT_DIR/nginx/$AGENT_NAME.conf.tpl" ]; then
+  NGINX_TPL="$AGENT_DIR/nginx/$AGENT_NAME.conf.tpl"
+  log "using per-agent Nginx template: $NGINX_TPL"
+fi
+render_template "$NGINX_TPL" "$STAGED_DIR/nginx/$AGENT_NAME.conf"
+log "Nginx site staged: $STAGED_DIR/nginx/$AGENT_NAME.conf"
+SUDO_SCRIPT_PATH="$HOME/$SUDO_SCRIPT_NAME"
+render_template "$SCRIPT_DIR/sudo/sudo.sh.tpl" "$SUDO_SCRIPT_PATH"
+chmod +x "$SUDO_SCRIPT_PATH"
+log "generated sudo script: $SUDO_SCRIPT_PATH"
 
 # --- install or update ---------------------------------------------------
 action="$AGENT_ACTION"
@@ -80,6 +98,7 @@ render_template "$SCRIPT_DIR/systemd/agent.service.tpl" "$UNIT_DIR/$SERVICE_NAME
 log "user unit installed: $UNIT_DIR/$SERVICE_NAME.service"
 log "ExecStart: $SERVICE_CMD"
 
+setup_user_bus
 if [ "$START_SERVICE" = 1 ]; then
   systemctl --user daemon-reload
   systemctl --user enable --now "$SERVICE_NAME"
@@ -97,22 +116,18 @@ else
     || log "could not enable here (no user bus?); linger + first login will pick it up after: systemctl --user enable --now $SERVICE_NAME"
 fi
 
-# --- staged Nginx site + generated sudo script -----------------------------
-render_template "$SCRIPT_DIR/nginx/agent.conf.tpl" "$STAGED_DIR/nginx/$AGENT_NAME.conf"
-log "Nginx site staged: $STAGED_DIR/nginx/$AGENT_NAME.conf"
-
-SUDO_SCRIPT_PATH="$HOME/$SUDO_SCRIPT_NAME"
-render_template "$SCRIPT_DIR/sudo/sudo.sh.tpl" "$SUDO_SCRIPT_PATH"
-chmod +x "$SUDO_SCRIPT_PATH"
-log "generated sudo script: $SUDO_SCRIPT_PATH"
+# (Nginx site + sudo script already generated before install, above.)
 
 cat <<EOF
 
 ==> $AGENT_NAME $action complete (user-level setup)
 Privileged setup still pending. Review and run as root:
   sudo $SUDO_SCRIPT_PATH
-That script does: apt update/upgrade, prerequisites (Node 24, uv),
-Docker install + docker group, linger for $(id -un), Nginx site for $SERVER_NAME.
+That script does: apt update/upgrade, prerequisites (Node 24, uv,
+libatomic1), Docker install + docker group, linger for $(id -un),
+Nginx site for $SERVER_NAME.
+On a FRESH server, re-run the deploy afterwards (bin/deploy.sh $AGENT_NAME)
+so the agent install sees those prerequisites.
 Service:  systemctl --user status $SERVICE_NAME
 Logs:     journalctl --user -u $SERVICE_NAME
 URL after sudo script: http://$SERVER_NAME/  (Nginx :80 -> 127.0.0.1:$AGENT_PORT)

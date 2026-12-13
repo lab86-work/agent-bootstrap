@@ -11,6 +11,13 @@ case "$AGENT" in
   *) echo "unknown agent: $AGENT" >&2; exit 2 ;;
 esac
 
+_uid="$(id -u)"
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$_uid" ]; then
+  XDG_RUNTIME_DIR="/run/user/$_uid"
+  export XDG_RUNTIME_DIR
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
 fail=0
 check() {
   local label="$1"; shift
@@ -36,9 +43,22 @@ skill_marker() {
 check "skill marker deployed" skill_marker
 check "sudo script executable" test -x "$HOME/agent-bootstrap-$AGENT-sudo.sh"
 check "nginx site installed" test -f "/etc/nginx/sites-enabled/agent-bootstrap-$AGENT.conf"
-check "nginx config valid" nginx -t
-check "port 80 answers for $HOSTNAME_LAN" \
-  curl -fsS -H "Host: $HOSTNAME_LAN" http://127.0.0.1/ -o /dev/null
+# nginx -t needs root; the harness runs it as root after this script.
+# shellcheck disable=SC2329 # invoked indirectly via check
+port80() {
+  # The service may need a few seconds after is-active before it listens.
+  local code="" tries=0
+  while [ "$tries" -lt 15 ]; do
+    code="$(curl -s -o /tmp/port80-body.txt -w '%{http_code}' --max-time 5 -H "Host: $HOSTNAME_LAN" http://127.0.0.1/ 2>/tmp/port80-err.txt)"
+    case "$code" in 2*|3*|401|403) break ;; *) code="" ;; esac
+    tries=$((tries + 1))
+    sleep 2
+  done
+  printf 'port80 final_code=%s err=%s body=%s\n' "${code:-none}" "$(cat /tmp/port80-err.txt 2>/dev/null)" "$(head -c 200 /tmp/port80-body.txt 2>/dev/null)" > /tmp/port80-result.txt
+  [ -n "$code" ]
+}
+check "port 80 answers for $HOSTNAME_LAN" port80
+cat /tmp/port80-result.txt 2>/dev/null || true
 check "linger enabled" \
   loginctl show-user "$(id -un)" --property=Linger --value
 

@@ -21,8 +21,8 @@ echo "==> apt update && apt upgrade"
 apt-get update
 apt-get upgrade -y
 
-echo "==> prerequisites (curl, git, build tools)"
-apt-get install -y ca-certificates curl git build-essential
+echo "==> prerequisites (curl, git, build tools, libatomic1 for staged node binaries)"
+apt-get install -y ca-certificates curl git build-essential libatomic1
 
 echo "==> Node.js 24 (NodeSource) — OpenClaw installer requires >=24.16"
 if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 24 ]; then

@@ -198,6 +198,7 @@ deploy_one() {
 
   log "done: $agent on $target"
   log "next (once, as root on $target): sudo ~/agent-bootstrap-$agent-sudo.sh"
+  log "on a fresh server, run this deploy once more afterwards: bin/deploy.sh $agent"
 }
 
 case "$AGENTS_ARG" in
