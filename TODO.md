@@ -373,10 +373,11 @@ prerequisite the sudo script installs, while the agents still run natively.
       by the sudo script.
 - [x] Renewal path: the sudo script checks expiry on every run
       (`openssl x509 -checkend` 30 days) and regenerates when needed.
-- [x] Docker-tested on Hermes with `USE_SSL=1`: existing certificate is
-      detected and kept, HTTPS answers 200 on 443, HTTP redirects 301,
-      plain mode still passes (`USE_SSL` unset). The redirect server block
-      must carry `server_name` or Ubuntu's default site wins port 80.
+- [x] Docker-tested with `USE_SSL=1` on all three agents: existing
+      certificate is detected and kept, HTTPS answers on 443, HTTP
+      redirects 301, plain mode still passes (`USE_SSL` unset). The
+      redirect server block must carry `server_name` or Ubuntu's default
+      site wins port 80.
 
 ## Open questions to settle in phase 0
 

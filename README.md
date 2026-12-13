@@ -256,7 +256,19 @@ server-side secret store.
 4. SSH keys for connecting follow the same rule: reference them by variable
    (`SSH_KEY`), never commit key material. Plaintext `.env` files stay
    git-ignored. Rotating the SSH key means re-encrypting every `secrets/` file
-   to the new public key (TODO phase 6).
+   to the new public key. With the old private key available
+   (`SOPS_AGE_SSH_PRIVATE_KEY_FILE` pointing at it), rotation is:
+
+   ```bash
+   export SOPS_AGE_SSH_PRIVATE_KEY_FILE=~/.ssh/id_ed25519   # old key first
+   NEW_PUB="$(cat ~/.ssh/id_ed25519_new.pub)"                # new public key
+   for f in agents/*/secrets/*; do
+     [ -f "$f" ] && [ "$(basename "$f")" != README.md ] || continue
+     sops decrypt --input-type dotenv --output-type dotenv "$f" \
+       | sops encrypt --age "$NEW_PUB" --input-type dotenv --output-type dotenv /dev/stdin > "$f.tmp"
+     mv "$f.tmp" "$f"
+   done
+   ```
 
 ## Testing with Docker
 
