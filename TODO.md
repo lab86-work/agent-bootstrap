@@ -70,16 +70,20 @@ found online disagree with each other; treat them as candidates, not truth.
 
 ## Phase 1 — Skeleton, config, and shared helpers
 
-- [ ] Create the planned layout from the README:
-      `bin/`, `remote/`, `remote/lib/`, `remote/systemd/`, `remote/nginx/`,
-      `remote/sudo/`, `config/`, `tests/`.
-- [ ] `config/agents.env.example`: non-secret defaults only —
-      `REMOTE_USER` (default: current `$USER`), `HERMES_HOST=hermes.lan`,
+- [x] Create the folder structure: `bin/` for operator scripts, `remote/`
+      (`lib/`, `systemd/`, `nginx/`, `sudo/`) for shared server machinery,
+      `config/` for global examples, `tests/`, and one folder per agent
+      under `agents/hermes/`, `agents/openclaw/`, `agents/openhands/`
+      (each with its own `README.md` and `config.env.example`).
+- [x] `config/agents.env.example` created: non-secret global defaults —
+      `REMOTE_USER` (empty = current `$USER`), `HERMES_HOST=hermes.lan`,
       `OPENCLAW_HOST=openclaw.lan`, `OPENHANDS_HOST=openhands.lan`,
-      `AGENTS`, `SSH_OPTS`, `SUDO_SCRIPT_NAME`, per-agent ports and install
-      dirs once phase 0 confirms them.
-- [ ] `config/secrets.env.example`: only `pass://` references, one line per
-      secret (agent API keys, model provider keys). No real values, ever.
+      `AGENTS`, `SSH_OPTS`, `SUDO_SCRIPT_NAME`.
+- [ ] Fill per-agent `config.env.example` ports and install dirs once
+      phase 0 confirms them (OpenClaw port 18789 is reported, unverified).
+- [x] `config/secrets.env.example` created: only `pass://` references, one
+      line per secret (agent API keys, model provider keys). No real
+      values, ever.
 - [ ] Add local env files (`.env`, resolved secrets) to `.gitignore`;
       confirm with `git check-ignore` and `git status` that they stay out.
 - [ ] `remote/lib/common.sh`: logging with a prefix, `die()` on failure,
@@ -107,9 +111,9 @@ found online disagree with each other; treat them as candidates, not truth.
 
 ## Phase 3 — Remote install/update scripts (no sudo)
 
-One script per agent: `remote/install-hermes.sh`,
-`remote/install-openclaw.sh`, `remote/install-openhands.sh`. Each follows
-the same shape:
+One script per agent, inside its own folder: `agents/hermes/install.sh`,
+`agents/openclaw/install.sh`, `agents/openhands/install.sh`. Shared helpers
+and templates stay in `remote/`. Each script follows the same shape:
 
 - [ ] Detect state: agent command missing → install mode; present →
       update mode. `--update` forces update mode; `--init` forces install.

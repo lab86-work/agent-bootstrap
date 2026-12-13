@@ -76,20 +76,26 @@ Nginx config is the next iteration after the first working version.
 
 All scripts are Bash. Nothing else.
 
+`bin/` holds the operator scripts, `remote/` the shared server machinery,
+and each agent has its own folder under `agents/` with its install script
+and config. The folder structure exists now; the scripts inside it are
+planned, not written yet.
+
 ```text
-bin/deploy.sh              Controller: SSH in, upload scripts, run remotely
-remote/bootstrap.sh        Remote entry point: agent, staging, sudo script
-remote/install-hermes.sh   Hermes install or update
-remote/install-openclaw.sh OpenClaw install or update
-remote/install-openhands.sh OpenHands install or update
-remote/lib/common.sh       Shared helpers (staging, systemd, nginx, logging)
-remote/systemd/            systemd unit templates
-remote/nginx/              Nginx site templates (port 80, no SSL yet)
-remote/sudo/               Template of the generated root script (apt, systemd, nginx)
-config/agents.env.example  Non-secret defaults (hosts, ports, paths)
-config/secrets.env.example Secret references only (pass:// URIs, no values)
-tests/run-docker-tests.sh  Docker test runner (see Testing)
-TODO.md                    Detailed implementation plan
+bin/README.md                Operator scripts live here (deploy.sh planned)
+bin/deploy.sh                Controller: SSH in, upload scripts, run remotely
+remote/bootstrap.sh          Remote entry point: agent, staging, sudo script
+remote/lib/common.sh         Shared helpers (staging, systemd, nginx, logging)
+remote/systemd/              Shared systemd --user unit templates
+remote/nginx/                Shared Nginx site templates (port 80, no SSL yet)
+remote/sudo/                 Template of the generated root script (apt, Docker, linger, nginx)
+agents/hermes/               Hermes: install.sh, config.env.example, templates
+agents/openclaw/             OpenClaw: install.sh, config.env.example, templates
+agents/openhands/            OpenHands: install.sh, config.env.example, templates
+config/agents.env.example    Global non-secret defaults (user, hosts)
+config/secrets.env.example   Secret references only (pass:// URIs, no values)
+tests/run-docker-tests.sh    Docker test runner (see Testing)
+TODO.md                      Detailed implementation plan
 ```
 
 ## Usage (planned)
@@ -274,7 +280,8 @@ the install, update, systemd, and Nginx steps.
 
 ## Status
 
-Documentation only so far: this README and [TODO.md](TODO.md). No install
-scripts exist yet. Next step is the TODO phase 0 verification, then the
-remote scripts with Docker tests before any real server is touched.
+Folder structure exists (with per-agent `config.env.example` files), but no
+install scripts yet — documentation and skeleton only. Next step is TODO
+phase 0 verification, then the remote scripts with Docker tests before any
+real server is touched.
 
