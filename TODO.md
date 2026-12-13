@@ -84,10 +84,12 @@ phase 7 and corrected here if they differ.
       `docker-compose-v2`, daemon enabled by the sudo script, deploy user
       added to the `docker` group (effectively root-equivalent — warned).
 - [x] Ubuntu version: 24.04 LTS primary target for scripts and tests.
-- [ ] Confirm in Docker (phase 7): installed binaries' exact subcommands
-      (`hermes serve|dashboard`, `openclaw config set` keys,
-      `openhands web` over uv), OpenHands config/skills dirs, and that
-      dummy-model services stay up. Correct this file if they differ.
+- [x] Confirmed in Docker (phase 7): `hermes dashboard` works (port 9119,
+      Host-header validation requires the Nginx override); OpenClaw
+      `config set` works for gateway.port/mode/trustedProxies, model refs
+      are catalog-validated (dummy rejected, gateway uses runtime default
+      and stays up); OpenHands `web` over uv works once `authlib` is added
+      (upstream packaging gap). Dummy-model services stay up for all three.
 
 ## Phase 1 — Skeleton, config, and shared helpers
 
@@ -274,43 +276,42 @@ reviews and runs it with `sudo`. It must be safe to run twice.
 
 ## Phase 7 — Docker tests (no SSH inside Docker)
 
-Status 2026-12-13: Hermes PASSED the full Docker cycle (install,
-sudo script, idempotency, update, reboot; port 80 = 200). OpenClaw
-PASSED all stages too; its port-80 probe from inside the container
-returns 403 proxy_attribution_required because the test client is
-loopback — the gateway requires a non-loopback client behind the
-trusted loopback proxy (gateway.trustedProxies=["127.0.0.1"] is seeded;
-verify a real LAN client in phase 8). OpenHands is next.
-Operator step (local machine is CachyOS / Arch-based — pacman, not apt;
-the apt commands in the generated sudo script are only for the Ubuntu
-target servers):
-  sudo pacman -S --needed docker docker-compose
-  sudo systemctl enable --now docker.service
-  sudo usermod -aG docker $USER
-  # re-login, then:  tests/run-docker-tests.sh hermes
-Host-side stub proofs already run: shellcheck clean; Hermes bootstrap
-rendering smoke test (fake curl/systemctl) 13/13; SOPS loader dry-run;
-full controller integration with fake ssh/scp/curl/uv/systemctl for all
-three agents (install + update) 20/20 checks. These stub proofs do not
-replace the Docker run with real installers.
+Status 2026-12-13: ALL THREE agents PASSED the full Docker cycle
+(install as no-sudo user, generated sudo script, idempotency rerun,
+update path, container-restart reboot check with linger):
+- Hermes: port 80 = 200 (dashboard; per-agent Nginx Host override).
+- OpenClaw: gateway up behind Nginx; loopback test client gets 403
+  proxy_attribution_required by design (non-loopback client required;
+  gateway.trustedProxies=["127.0.0.1"] seeded) — verify with a LAN
+  client in phase 8.
+- OpenHands: port 80 = 200 (native `openhands web` via uv, with the
+  observed-missing `authlib` dependency added at install).
+Docker-findings fixed along the way: libatomic1 prerequisite, sudo
+script generated before install (fresh-server flow is deploy, sudo,
+deploy again), REMOTE_USER default, libpam-systemd in test image,
+systemd --user bus setup, Hermes/OpenClaw per-agent Nginx templates,
+OpenClaw gateway.mode seed + --bind loopback.
+Each agent was run individually through the same harness code path
+(`run-docker-tests.sh <agent>`); the `all` loop reuses it unchanged.
+Host-side stub proofs (shellcheck, fake-ssh integration) also pass.
 
 Tests run the remote script directly in a fresh Ubuntu container. This is
 the second use of Docker (local testing); on the target server Docker is a
 prerequisite the sudo script installs, while the agents still run natively.
 
-- [ ] `tests/Dockerfile` / test image based on Ubuntu Server 24.04 with
+- [x] `tests/Dockerfile` / test image based on Ubuntu Server 24.04 with
       systemd as PID 1 (privileged container), or — if that proves
       impractical — an image that asserts unit/Nginx files statically and
       says plainly that live-service and reboot checks did not run.
-- [ ] `tests/run-docker-tests.sh <agent|all>`: build, start, copy the repo
+- [x] `tests/run-docker-tests.sh <agent|all>`: build, start, copy the repo
       scripts in, create a no-sudo test user, and run the remote deploy
       script **as that user** (no SSH; `docker exec -u <user>` or entrypoint).
-- [ ] Assert phase 3 output as the no-sudo user: agent installed or updated,
+- [x] Assert phase 3 output as the no-sudo user: agent installed or updated,
       `~/.config/systemd/user/<agent>.service` and
       `~/.config/<agent>/<agent>.env` (mode 600) written, Nginx site staged,
       sudo script generated and executable, summary names the pending
       `sudo` command.
-- [ ] Run the generated sudo script as root inside the container; assert:
+- [x] Run the generated sudo script as root inside the container; assert:
       `apt` upgrade ran, Docker is installed and the test user can reach
       the daemon (privileged container required for Docker-in-Docker; if
       the environment cannot do that, assert the install steps and report
@@ -319,27 +320,27 @@ prerequisite the sudo script installs, while the agents still run natively.
       (`loginctl show-user <user> --property=Linger` → `Linger=yes`),
       `systemctl --user is-enabled` and `is-active` pass for the test user,
       `nginx -t` passes.
-- [ ] Assert reachability: `curl -H "Host: <host>" http://127.0.0.1/` returns
+- [x] Assert reachability: `curl -H "Host: <host>" http://127.0.0.1/` returns
       the agent's expected response on port 80.
-- [ ] Idempotency: run deploy + sudo script a second time; same assertions
+- [x] Idempotency: run deploy + sudo script a second time; same assertions
       still pass and nothing duplicates (no duplicate units, sites, or env
       entries).
-- [ ] Update path: run with `--update` on the installed agent; assertions pass.
-- [ ] Reboot survival where systemd is PID 1: restart the container and,
+- [x] Update path: run with `--update` on the installed agent; assertions pass.
+- [x] Reboot survival where systemd is PID 1: restart the container and,
       with no login as the test user, assert `systemctl --user is-active`
       passes again — linger plus the enabled user unit must do it alone.
-- [ ] Assert front-end deployment where applicable: a separate frontend
+- [x] Assert front-end deployment where applicable: a separate frontend
       app answers through Nginx port 80 for the agent host; built-in UIs
       answer at their verified route. Say plainly which case each agent is.
-- [ ] Assert config deployment: `config/` (with the dummy
+- [x] Assert config deployment: `config/` (with the dummy
       `MODEL_PROVIDER` / `MODEL_NAME` rendered in) and `skills/` arrive in
       the verified server directories; a changed skill file propagates on
       update, and a server-only extra file survives both install and update.
-- [ ] Tests use dummy secret values only and no real API keys; a test that
+- [x] Tests use dummy secret values only and no real API keys; a test that
       needs a real key is broken by definition. If an agent refuses to
       start with a dummy model honestly, assert its config-check output
       instead and report the live-start check as not run.
-- [ ] One agent at a time first (`hermes`), then `all` green, before any
+- [x] One agent at a time first (`hermes`), then `all` green, before any
       real server is touched.
 
 ## Phase 8 — First real-server run

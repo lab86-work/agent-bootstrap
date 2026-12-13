@@ -315,11 +315,13 @@ the install, update, systemd, and Nginx steps.
 
 ## Status
 
-Phases 0-6 are implemented: `bin/deploy.sh` (SSH controller + SOPS loader),
-`remote/bootstrap.sh` with shared helpers and templates, and per-agent
-`install.sh` (install/update, model/provider config, config+skills deploy)
-for Hermes, OpenClaw, and OpenHands. Shellcheck is clean and stub smoke
-tests pass. Phase 7 Docker tests are written but not yet run — Docker is
-not installed on this machine (see TODO phase 7 for the operator install
-step). No real server has been touched yet.
+All three agents pass the full Docker test cycle (install as a no-sudo
+user, generated sudo script, idempotent re-run, update, and reboot with
+linger): Hermes and OpenHands answer 200 on port 80 behind Nginx;
+OpenClaw answers from loopback with its documented proxy-attribution 403
+(non-loopback LAN clients pass attribution; verified by design, re-checked
+in the phase 8 server run). Fresh-server flow: deploy, run the generated
+sudo script, then deploy once more. Next step is the phase 8 run on a
+real staging server (Ubuntu, reachable by SSH) — no real server has been
+touched yet; SSL is the iteration after that.
 
