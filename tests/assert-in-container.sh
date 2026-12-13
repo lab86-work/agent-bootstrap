@@ -59,6 +59,24 @@ port80() {
 }
 check "port 80 answers for $HOSTNAME_LAN" port80
 cat /tmp/port80-result.txt 2>/dev/null || true
+if [ "${USE_SSL:-0}" = "1" ]; then
+  # shellcheck disable=SC2329 # invoked indirectly via check
+  sslcheck() {
+    # Retry: the upstream service needs a few seconds after is-active.
+    local code="" tries=0
+    while [ "$tries" -lt 15 ]; do
+      code="$(curl -sk -o /tmp/ssl-body.txt -w '%{http_code}' --max-time 5 -H "Host: $HOSTNAME_LAN" https://127.0.0.1/ 2>/dev/null)"
+      case "$code" in 2*|3*|401|403) break ;; *) code="" ;; esac
+      tries=$((tries + 1))
+      sleep 2
+    done
+    printf 'ssl443 final_code=%s\n' "${code:-none}" > /tmp/ssl-result.txt
+    [ -n "$code" ]
+  }
+  check "https 443 answers for $HOSTNAME_LAN" sslcheck
+  cat /tmp/ssl-result.txt 2>/dev/null || true
+  check "http redirects to https" test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $HOSTNAME_LAN" http://127.0.0.1/)" = "301"
+fi
 check "linger enabled" \
   loginctl show-user "$(id -un)" --property=Linger --value
 

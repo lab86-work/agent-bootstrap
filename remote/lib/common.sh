@@ -39,7 +39,7 @@ render_template() {
   cp "$src" "$tmp"
   for token in AGENT_NAME SERVICE_NAME SERVER_NAME AGENT_PORT MODEL_PROVIDER \
                MODEL_NAME INSTALL_DIR BINARY_PATH SERVICE_CMD REMOTE_USER \
-               DEPLOY_HOME STAGED_DIR CONFIG_DIR SKILLS_DIR FRONTEND_DIR; do
+               DEPLOY_HOME STAGED_DIR CONFIG_DIR SKILLS_DIR FRONTEND_DIR USE_SSL SSL_DAYS; do
     value="$(sed_escape "${!token:-}")"
     sed -i "s|{{$token}}|$value|g" "$tmp"
   done
@@ -159,7 +159,8 @@ deploy_config_tree() {
 # Point systemctl --user at the user's session bus when the invoking
 # context (ssh exec, docker exec, cron) did not set the session env.
 setup_user_bus() {
-  local uid_dir="/run/user/$(id -u)"
+  local uid_dir
+  uid_dir="/run/user/$(id -u)"
   if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "$uid_dir" ]; then
     export XDG_RUNTIME_DIR="$uid_dir"
   fi

@@ -44,11 +44,21 @@ log "agent=$AGENT_NAME server=$SERVER_NAME port=$AGENT_PORT action=$AGENT_ACTION
 # A fresh server needs the sudo script (prerequisites) before the agent
 # installer can succeed, so generate both files up front. Re-running the
 # deploy regenerates identical files.
+USE_SSL="${USE_SSL:-0}"
+SSL_DAYS="${SSL_DAYS:-825}"
+export USE_SSL SSL_DAYS
 NGINX_TPL="$SCRIPT_DIR/nginx/agent.conf.tpl"
-if [ -f "$AGENT_DIR/nginx/$AGENT_NAME.conf.tpl" ]; then
-  NGINX_TPL="$AGENT_DIR/nginx/$AGENT_NAME.conf.tpl"
-  log "using per-agent Nginx template: $NGINX_TPL"
+SUFFIX=""
+if [ "$USE_SSL" = "1" ]; then SUFFIX="-ssl"; fi
+if [ -f "$AGENT_DIR/nginx/$AGENT_NAME$SUFFIX.conf.tpl" ]; then
+  NGINX_TPL="$AGENT_DIR/nginx/$AGENT_NAME$SUFFIX.conf.tpl"
+elif [ "$USE_SSL" = "1" ] && [ -f "$AGENT_DIR/nginx/$AGENT_NAME.conf.tpl" ]; then
+  warn "no per-agent SSL template; falling back to shared SSL template"
+  NGINX_TPL="$SCRIPT_DIR/nginx/agent-ssl.conf.tpl"
+elif [ "$USE_SSL" = "1" ]; then
+  NGINX_TPL="$SCRIPT_DIR/nginx/agent-ssl.conf.tpl"
 fi
+log "using Nginx template: $NGINX_TPL (USE_SSL=$USE_SSL)"
 render_template "$NGINX_TPL" "$STAGED_DIR/nginx/$AGENT_NAME.conf"
 log "Nginx site staged: $STAGED_DIR/nginx/$AGENT_NAME.conf"
 SUDO_SCRIPT_PATH="$HOME/$SUDO_SCRIPT_NAME"
@@ -130,5 +140,5 @@ On a FRESH server, re-run the deploy afterwards (bin/deploy.sh $AGENT_NAME)
 so the agent install sees those prerequisites.
 Service:  systemctl --user status $SERVICE_NAME
 Logs:     journalctl --user -u $SERVICE_NAME
-URL after sudo script: http://$SERVER_NAME/  (Nginx :80 -> 127.0.0.1:$AGENT_PORT)
+URL after sudo script: $([ "$USE_SSL" = "1" ] && echo "https://$SERVER_NAME/ (443, 80 redirects)" || echo "http://$SERVER_NAME/")  (Nginx -> 127.0.0.1:$AGENT_PORT)
 EOF

@@ -85,6 +85,7 @@ run_agent() {
     "${DOCKER[@]}" exec -e AGENT_NAME="$agent" -e SERVER_NAME="$host" -e REMOTE_USER="tester" \
       -e MODEL_PROVIDER="$provider" -e MODEL_NAME="$model" \
       -e ANTHROPIC_API_KEY="dummy-test-key" -e AGENT_ACTION="$action" \
+      -e USE_SSL="${USE_SSL:-0}" -e SSL_DAYS="825" \
       "$name" runuser -u tester -- bash "/home/tester/agent-bootstrap/$agent/remote/bootstrap.sh"
   }
 
@@ -99,18 +100,18 @@ run_agent() {
   run_bootstrap auto
 
   echo "== [$agent] assertions (run 1)"
-  "${DOCKER[@]}" exec "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
+  "${DOCKER[@]}" exec -e USE_SSL="${USE_SSL:-0}" "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
   echo "== [$agent] nginx -t as root"
   "${DOCKER[@]}" exec "$name" nginx -t
 
   echo "== [$agent] idempotency (second deploy + sudo run)"
   run_bootstrap auto
   "${DOCKER[@]}" exec "$name" bash "/home/tester/agent-bootstrap-$agent-sudo.sh"
-  "${DOCKER[@]}" exec "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
+  "${DOCKER[@]}" exec -e USE_SSL="${USE_SSL:-0}" "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
 
   echo "== [$agent] update path"
   run_bootstrap update
-  "${DOCKER[@]}" exec "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
+  "${DOCKER[@]}" exec -e USE_SSL="${USE_SSL:-0}" "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
 
   echo "== [$agent] reboot check (container restart, no login)"
   "${DOCKER[@]}" restart "$name" >/dev/null
@@ -121,7 +122,7 @@ run_agent() {
     sleep 2
   done
   sleep 5
-  "${DOCKER[@]}" exec "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
+  "${DOCKER[@]}" exec -e USE_SSL="${USE_SSL:-0}" "$name" runuser -u tester -- bash /home/tester/assert-in-container.sh "$agent"
 
   echo "== [$agent] PASS"
   "${DOCKER[@]}" rm -f "$name" >/dev/null 2>&1 || true

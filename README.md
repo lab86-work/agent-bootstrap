@@ -74,8 +74,11 @@ script runs `sudo loginctl enable-linger <REMOTE_USER>` (as root:
 `loginctl enable-linger <user>`). Without linger the agent would not come
 back after a reboot — the Docker tests check for exactly this.
 
-There is **no SSL yet**. Nginx listens on plain port 80. Pushing SSL into the
-Nginx config is the next iteration after the first working version.
+By default Nginx listens on plain port 80. Set `USE_SSL=1` to terminate
+TLS instead: the generated sudo script creates an internal self-signed
+certificate for the host name (public CAs do not issue for `.lan` names),
+Nginx serves 443 and redirects 80 to it, and the certificate regenerates
+when it is within 30 days of expiry. The Docker tests cover both modes.
 
 ## Layout (planned)
 
@@ -207,7 +210,7 @@ always stays native. Docker is also used locally to test the scripts
 - Nginx gets one site per agent host name on port 80, proxying to
   `127.0.0.1:<AGENT_PORT>`. The sudo script runs `nginx -t` before reloading
   Nginx.
-- No SSL in this iteration. Certificates arrive in the next iteration.
+- SSL is opt-in with `USE_SSL=1` (internal self-signed cert, HTTP->HTTPS redirect); default is plain port 80.
 
 ## Models and providers
 

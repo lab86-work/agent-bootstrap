@@ -165,7 +165,7 @@ deploy_one() {
     printf 'MODEL_PROVIDER=%s\n' "$MODEL_PROVIDER"
     printf 'MODEL_NAME=%s\n' "$MODEL_NAME"
     for var in AGENT_PORT AGENT_VERSION AGENT_CHANNEL LLM_BASE_URL \
-               START_SERVICE SUDO_SCRIPT_NAME; do
+               START_SERVICE SUDO_SCRIPT_NAME USE_SSL SSL_DAYS; do
       if [ -n "${!var:-}" ]; then
         printf '%s=%q\n' "$var" "${!var}"
       fi
