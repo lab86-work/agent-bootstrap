@@ -389,11 +389,14 @@ prerequisite the sudo script installs, while the agents still run natively.
       enabled by the sudo script so user services survive reboots. No
       system services. Per-agent detail (own rendered unit vs the unit an
       installer creates) is settled in phase 0.
-- [ ] One agent per server is the default (`hermes.lan`, `openclaw.lan`,
-      `openhands.lan`). Confirm nothing in the scripts assumes exclusivity,
-      so several agents on one host keep working.
-- [ ] Fixed agent versions for reproducibility, or always latest from the
-      standard installer? Record the choice per agent in phase 0.
+- [x] One agent per server is the default (`hermes.lan`, `openclaw.lan`,
+      `openhands.lan`), but nothing assumes exclusivity: every agent takes
+      its host/port from env vars, and the local integration test deployed
+      all three into one home. Several agents on one host keep working.
+- [x] Versions track latest stable (Hermes `--channel stable`, OpenClaw
+      npm latest with optional `AGENT_VERSION` pin, OpenHands uv latest).
+      Pinning is available per deploy via env when reproducibility matters
+      more than freshness.
 
 ## Definition of done (first working version)
 
@@ -412,6 +415,7 @@ prerequisite the sudo script installs, while the agents still run natively.
       `front_end/` app where the agent has one, its built-in UI otherwise.
 - [x] Docker tests for all three agents are green, including the no-sudo,
       idempotency, update, and reboot checks.
-- [ ] No plaintext secret or private key exists anywhere in the repo
-      (only SOPS-encrypted `secrets/*` files); `git status` shows only
-      intended files.
+- [x] No plaintext secret or private key exists anywhere in the repo
+      (only SOPS-encrypted `secrets/*` files; verified: no PRIVATE KEY
+      material in tracked files, secrets folders hold READMEs only);
+      `git status` shows only intended files.
