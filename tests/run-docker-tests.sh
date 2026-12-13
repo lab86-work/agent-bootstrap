@@ -18,8 +18,14 @@ case "$AGENT" in
 esac
 
 command -v docker >/dev/null 2>&1 || {
-  echo "ERROR: docker not found. Install Docker on this machine first, e.g.:" >&2
-  echo "  sudo apt update && sudo apt install -y docker.io && sudo systemctl enable --now docker" >&2
+  echo "ERROR: docker not found. Install Docker on this machine first:" >&2
+  if command -v pacman >/dev/null 2>&1; then
+    echo "  # CachyOS / Arch:" >&2
+    echo "  sudo pacman -S --needed docker docker-compose" >&2
+    echo "  sudo systemctl enable --now docker.service" >&2
+  else
+    echo "  sudo apt update && sudo apt install -y docker.io && sudo systemctl enable --now docker" >&2
+  fi
   echo "  sudo usermod -aG docker \$USER   # then re-login" >&2
   exit 1
 }

@@ -278,9 +278,12 @@ Status 2026-12-13: harness written (`tests/Dockerfile`,
 `tests/run-docker-tests.sh`, `tests/assert-in-container.sh`) and
 shellcheck-clean, but NOT yet run: Docker is not installed on the
 operator machine (installing it needs the operator's sudo password).
-Operator step:
-  sudo apt update && sudo apt install -y docker.io \
-  && sudo systemctl enable --now docker && sudo usermod -aG docker $USER
+Operator step (local machine is CachyOS / Arch-based — pacman, not apt;
+the apt commands in the generated sudo script are only for the Ubuntu
+target servers):
+  sudo pacman -S --needed docker docker-compose
+  sudo systemctl enable --now docker.service
+  sudo usermod -aG docker $USER
   # re-login, then:  tests/run-docker-tests.sh hermes
 Host-side stub proofs already run: shellcheck clean; Hermes bootstrap
 rendering smoke test (fake curl/systemctl) 13/13; SOPS loader dry-run;
