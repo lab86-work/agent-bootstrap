@@ -14,6 +14,8 @@ Planned contents:
   including model and provider settings rendered from environment variables.
 - `skills/` — skill folders deployed to the OpenHands skills directory on the
   server; set up on install, updated on update.
+- `front_end/` — separate frontend app, only where OpenHands has one (some
+  agents ship a different app as front end); placeholder until verified.
 - `systemd/` and `nginx/` — per-agent templates, only where OpenHands differs
   from the shared templates in `remote/`.
 

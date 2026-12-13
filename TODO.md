@@ -63,6 +63,12 @@ found online disagree with each other; treat them as candidates, not truth.
       format, and the API-key variable name per provider. Record the exact
       `MODEL_PROVIDER` / `MODEL_NAME` values and any agent-side check
       command (doctor/config-validate style) for phase 3.
+- [ ] Front end, per agent: verify whether the agent has a separate
+      frontend app or a built-in UI. Where separate: record the source or
+      build output location (`agents/<agent>/front_end/`), build command
+      and output directory, where it is deployed on the server, and how it
+      is served (by the agent or by Nginx). Where built-in: record this
+      and leave `front_end/` as a placeholder.
 - [ ] Config and skills targets, per agent: verify the exact directory on
       the server that `agents/<agent>/config/` is copied to, and the exact
       skills directory that `agents/<agent>/skills/` is uploaded to,
@@ -84,8 +90,10 @@ found online disagree with each other; treat them as candidates, not truth.
       (`lib/`, `systemd/`, `nginx/`, `sudo/`) for shared server machinery,
       `config/` for global examples, `tests/`, and one folder per agent
       under `agents/hermes/`, `agents/openclaw/`, `agents/openhands/`
-      (each with its own `README.md`, `config.env.example`, and `config/`
-      and `skills/` folders for the files deployed to the server).
+      (each with its own `README.md`, `config.env.example`, `config/` and
+      `skills/` folders for files deployed to the server, and a
+      `front_end/` folder for a separate frontend app where the agent has
+      one — placeholder until phase 0 verifies it).
 - [x] `config/agents.env.example` created: non-secret global defaults —
       `REMOTE_USER` (empty = current `$USER`), `HERMES_HOST=hermes.lan`,
       `OPENCLAW_HOST=openclaw.lan`, `OPENHANDS_HOST=openhands.lan`,
@@ -138,6 +146,11 @@ and templates stay in `remote/`. Each script follows the same shape:
       environment (plus the provider API key staged into the secrets
       file). Fail loudly on a missing or unknown provider/model. Where
       the agent has a config-check command, run it before restarting.
+- [ ] Deploy the front end: where phase 0 found a separate frontend app,
+      build (or copy the verified build output from
+      `agents/<agent>/front_end/`) and deploy it to its verified server
+      location on install and update; where the UI is built in, skip this
+      step and say so in the summary.
 - [ ] Deploy config and skills: copy `agents/<agent>/config/` to the
       phase-0-verified config directory and `agents/<agent>/skills/` to
       the verified skills directory on the server — on install and on
@@ -269,6 +282,9 @@ prerequisite the sudo script installs, while the agents still run natively.
 - [ ] Reboot survival where systemd is PID 1: restart the container and,
       with no login as the test user, assert `systemctl --user is-active`
       passes again — linger plus the enabled user unit must do it alone.
+- [ ] Assert front-end deployment where applicable: a separate frontend
+      app answers through Nginx port 80 for the agent host; built-in UIs
+      answer at their verified route. Say plainly which case each agent is.
 - [ ] Assert config deployment: `config/` (with the dummy
       `MODEL_PROVIDER` / `MODEL_NAME` rendered in) and `skills/` arrive in
       the verified server directories; a changed skill file propagates on
@@ -336,6 +352,8 @@ prerequisite the sudo script installs, while the agents still run natively.
 - [ ] Each agent's model and provider are configured from environment
       variables; `config/` and `skills/` are deployed on install and
       refreshed on update, server-only files untouched.
+- [ ] Each agent's front end works through Nginx port 80: a separate
+      `front_end/` app where the agent has one, its built-in UI otherwise.
 - [ ] Docker tests for all three agents are green, including the no-sudo,
       idempotency, update, and reboot checks.
 - [ ] No secret value exists anywhere in the repo; `git status` shows only

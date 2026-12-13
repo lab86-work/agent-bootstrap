@@ -31,7 +31,8 @@ Agents supported:
      `systemctl --user`;
    - copies the agent's `config/` folder (including model and provider
      settings rendered from environment variables) and `skills/` folder
-     to the server — set up on install, refreshed on every update;
+     to the server — set up on install, refreshed on every update — and
+     deploys its `front_end/` app where the agent has a separate one;
    - writes its Nginx site definition as a ready-to-apply file and generates
      a separate **sudo script** on the server.
 5. You run that generated sudo script once with `sudo` on the server. It does
@@ -81,8 +82,11 @@ All scripts are Bash. Nothing else.
 
 `bin/` holds the operator scripts, `remote/` the shared server machinery,
 and each agent has its own folder under `agents/` with its install script
-and config. The folder structure exists now; the scripts inside it are
-planned, not written yet.
+and config. Some agents ship a different app as front end, so each agent
+also has a `front_end/` folder; it holds a real app only where phase 0
+verifies a separate frontend, and stays a placeholder otherwise. The
+folder structure exists now; the scripts inside it are planned, not
+written yet.
 
 ```text
 bin/README.md                Operator scripts live here (deploy.sh planned)
@@ -92,9 +96,9 @@ remote/lib/common.sh         Shared helpers (staging, systemd, nginx, logging)
 remote/systemd/              Shared systemd --user unit templates
 remote/nginx/                Shared Nginx site templates (port 80, no SSL yet)
 remote/sudo/                 Template of the generated root script (apt, Docker, linger, nginx)
-agents/hermes/               Hermes: install.sh, config/ (incl. model/provider), skills/
-agents/openclaw/             OpenClaw: install.sh, config/ (incl. model/provider), skills/
-agents/openhands/            OpenHands: install.sh, config/ (incl. model/provider), skills/
+agents/hermes/               Hermes: install.sh, config/ (incl. model/provider), skills/, front_end/
+agents/openclaw/             OpenClaw: install.sh, config/ (incl. model/provider), skills/, front_end/
+agents/openhands/            OpenHands: install.sh, config/ (incl. model/provider), skills/, front_end/
 config/agents.env.example    Global non-secret defaults (user, hosts)
 config/secrets.env.example   Secret references only (pass:// URIs, no values)
 tests/run-docker-tests.sh    Docker test runner (see Testing)
